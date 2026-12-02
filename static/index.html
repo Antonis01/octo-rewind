@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b12">
+<title>Octo Rewind</title>
+<link rel="stylesheet" href="rewind.css">
+</head>
+<body>
+<main id="app">
+  <section id="login" class="screen" hidden>
+    <form id="login-form" class="card" autocomplete="on">
+      <h1 class="brand">Octo <span>Rewind</span></h1>
+      <p class="muted">Your year in music. Sign in with your Octo account.</p>
+      <label>Username <input name="username" autocomplete="username" required autofocus></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Sign in</button>
+      <p id="login-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="loading" class="screen">
+    <div class="spinner" aria-label="Loading"></div>
+    <p class="muted" id="loading-text">Rewinding your year…</p>
+  </section>
+
+  <section id="player" class="screen" hidden>
+    <div id="stage" class="stage">
+      <div class="bars" id="bars"></div>
+      <div class="top-buttons">
+        <button id="mute" class="icon" aria-label="Mute">♪</button>
+        <button id="close" class="icon" aria-label="Sign out">✕</button>
+      </div>
+      <div id="slide" class="slide"></div>
+      <div class="hint" id="hint">Tap right for next · left for back · hold to pause</div>
+    </div>
+  </section>
+</main>
+<audio id="audio" preload="auto"></audio>
+<audio id="audio2" preload="auto"></audio>
+<script src="rewind.js"></script>
+</body>
+</html>

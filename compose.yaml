@@ -1,0 +1,31 @@
+# Octo Rewind as its own stack (/opt/stacks/octo-rewind). It only READS Octo's listening
+# logs; the music-downloader stack and the Octo container are not touched.
+services:
+  octo-rewind:
+    build: .
+    image: octo-rewind:local
+    container_name: octo-rewind
+    restart: unless-stopped
+    ports:
+      - "5280:8080"
+    environment:
+      # The address Octo answers on from this server: the same one your apps use.
+      # Sign-in is checked against it (a Subsonic ping); passwords are never stored.
+      OCTO_URL: ${OCTO_URL:?set OCTO_URL in .env}
+      # Your time zone, so plays land on the right day and hour.
+      TZ: ${TZ:-UTC}
+      # Covers and 30-second song previews from Deezer's public API. false turns them off.
+      DEEZER: ${DEEZER:-true}
+    volumes:
+      # Octo's listening logs, read-only.
+      - ${LISTENING_DIR:-/opt/stacks/music-downloader/octo/octo-config/listening}:/listening:ro
+      # Remembered Deezer lookups.
+      - rewind-data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+volumes:
+  rewind-data:

@@ -1,0 +1,65 @@
+# Octo Rewind
+
+A year-in-music story for everyone on an Octo server: full-screen animated slides with your
+minutes, top artists, songs and genres, your listening personality, busiest month, longest
+streak, and a summary card. While your top songs are on screen, their 30-second previews
+play.
+
+It's a separate app. It **reads** Octo's listening logs (`octo-config/listening/`) and never
+writes to them, and it doesn't change Octo or its container.
+
+## How it works
+
+- **Plays:** Octo writes each person's completed plays to
+  `octo-config/listening/<user>.jsonl`. Rewind reads them, read-only, whenever someone opens
+  their year.
+- **Sign-in:** each person signs in with their own Octo/Navidrome username and password.
+  Rewind checks them with a Subsonic `ping` to Octo and never stores the password. Everyone
+  sees only their own year. Sessions last 12 hours and end when the container restarts.
+- **Art and previews:** covers, artist photos and previews come from Deezer's public API,
+  with no key or account. Covers are remembered in the `rewind-data` volume. Preview links
+  expire within minutes, so they're fetched fresh each time. Set `DEEZER=false` to turn this
+  off; the slides then run without music or pictures.
+- **Time span:** Octo keeps plays for `Listening:KeepDays` days, 90 by default. For a full
+  year, set it to 365 in Octo's dashboard settings.
+
+## Running it (Dockge)
+
+1. Copy this folder to `/opt/stacks/octo-rewind`. Dockge lists the stack by itself.
+2. Create `.env` from `.env.example`:
+   ```
+   OCTO_URL=http://<server LAN IP>:5274
+   TZ=Europe/Athens
+   ```
+   `OCTO_URL` is the address your music apps use. `LISTENING_DIR` defaults to
+   `/opt/stacks/music-downloader/octo/octo-config/listening`.
+3. Start it: `docker compose up -d --build`. The build is Python and three static files with
+   nothing to compile, so it takes seconds and is fine to run on the server.
+4. Open `http://<server LAN IP>:5280`.
+
+## Settings
+
+| Variable | Default | |
+|---|---|---|
+| `OCTO_URL` | (required) | Octo's address, for checking sign-ins |
+| `TZ` | `UTC` | puts plays on the right local day and hour |
+| `DEEZER` | `true` | covers and song previews from Deezer |
+| `LISTENING_DIR` | the music-downloader stack's path | Octo's `listening` folder, mounted read-only |
+
+## Troubleshooting
+
+- **"Nothing to rewind"**: the year has no plays on record for that person. Check that
+  `LISTENING_DIR` points at the right folder:
+  `docker exec octo-rewind ls /listening`.
+- **`Permission denied` reading `/listening`**: the app runs as a non-root user (uid 10001),
+  and Octo's files aren't readable by others. Add `user: "0"` under `octo-rewind:` in
+  `compose.yaml`. The folder stays read-only either way.
+- **Sign-in says it can't reach Octo**: `OCTO_URL` must work from inside a container, so use
+  the server's LAN IP, not `localhost`.
+
+## Files
+
+- `app.py`: the server. It reads plays, works out the year, fetches Deezer art and handles
+  sign-in. It uses only Python's standard library.
+- `static/`: the story player, in plain HTML, CSS and JavaScript, with nothing loaded from
+  the internet except Deezer's images and previews.
