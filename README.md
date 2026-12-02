@@ -1,82 +1,274 @@
 # Octo Rewind
 
-A year-in-music story for everyone on an Octo server: full-screen slides you swipe up through, like short videos, with your
-minutes, top artists, songs and genres, your listening personality, busiest month, longest
-streak, and a summary card. Every slide plays a different one of your top songs (a
-30-second Deezer preview), shown at the bottom like a short video's music line. Slides move
-on by themselves; swipe up or down (or use the arrow keys or mouse wheel) to move yourself,
-tap to pause.
+**A year-in-music story for everyone on your [Octo](https://github.com/winters27/octo) server.**
 
-Slides, in order: your minutes, **listening age** (from the release years of what you played
-most, and last year's for comparison), where you rank on the server, top genres, top artist
-and top 5, song of the year and its **journey** month by month, top 5 songs, your listening
-personality, **sound status** (one of six, from your repeats, variety, discoveries, hearts and
-loyalty), busiest month, longest streak, first song of the year, discoveries, your **audio
-twin** on this server, your **listening place**, the **time machine** (earlier years still on
-record) and a **listening receipt**, then a summary card. They're modelled on Spotify Wrapped
-2026, worked out from what Octo records. Octo doesn't record skips, so nothing here uses them.
+Each person signs in with their own account and gets their year as full-screen slides they
+swipe through like short videos: minutes listened, top artists and songs, listening age,
+genres, streaks, a receipt and more. A 30-second preview of a song plays on every slide.
 
-It's a separate app. It **reads** Octo's listening logs (`octo-config/listening/`) and never
-writes to them, and it doesn't change Octo or its container.
+Octo Rewind runs as its own small container next to Octo. It only *reads* the listening
+history Octo already keeps, and needs no changes to Octo.
 
-## How it works
+> Inspired by Spotify Wrapped. Octo Rewind isn't affiliated with Spotify, Octo or Deezer.
 
-- **Plays:** Octo writes each person's completed plays to
-  `octo-config/listening/<user>.jsonl`. Rewind reads them, read-only, whenever someone opens
-  their year.
-- **Sign-in:** each person signs in with their own Octo/Navidrome username and password.
-  Rewind checks them with a Subsonic `ping` to Octo and never stores the password. Everyone
-  sees only their own year. Sessions last 12 hours and end when the container restarts.
-- **Art and previews:** covers, artist photos and previews come from Deezer's public API,
-  with no key or account. Covers are remembered in the `rewind-data` volume. Preview links
-  expire within minutes, so they're fetched fresh each time. Set `DEEZER=false` to turn this
-  off; the slides then run without music or pictures.
-- **Audio twin:** it compares everyone's plays by artist and names the closest match, with
-  the artists you share and a song they played most that you never did. Nobody sees anyone
-  else's numbers. `AUDIO_TWIN=false` turns it off.
-- **Listening age:** release dates come from Deezer and are remembered. A remaster counts
-  from its own release, so the age is an estimate.
-- **Time span:** Octo keeps plays for `Listening:KeepDays` days, 90 by default. For a full
-  year, set it to 365 in Octo's dashboard settings.
+## Contents
 
-## Running it (Dockge)
+- [What's in a Rewind](#whats-in-a-rewind)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Settings](#settings)
+- [How it works](#how-it-works)
+- [Privacy and security](#privacy-and-security)
+- [Updating](#updating)
+- [Building and running without Docker](#building-and-running-without-docker)
+- [Troubleshooting](#troubleshooting)
+- [Project layout](#project-layout)
 
-1. Copy this folder to `/opt/stacks/octo-rewind`. Dockge lists the stack by itself.
-2. Create `.env` from `.env.example`:
+## What's in a Rewind
+
+The slides, in order. A slide whose data is missing is skipped.
+
+| Slide | What it shows |
+|---|---|
+| **Intro** | Your name and the year, with a year picker when more than one year is on record |
+| **Minutes** | Total minutes listened, as days, and the number of plays |
+| **Listening age** | The age your year "sounds like", from the release years of the songs you played most, and the change since last year |
+| **Rank** | Where you rank by minutes among the people on your server, with no names |
+| **Genres** | Your top 5 genres and their share |
+| **Top artist** | Your #1 artist with their photo, playing one of their most played songs |
+| **Top artists** | Your top 5 artists |
+| **Song of the year** | Your #1 song with its cover, playing it |
+| **Top song journey** | Your #1 song month by month: when you first played it and when it peaked |
+| **Top songs** | Your top 5 songs |
+| **Listening personality** | Early Bird, Daytime Drifter, Evening Unwinder or Night Owl, with a 24-hour chart |
+| **Sound status** | One of six: Replay Royalty, The Wanderer, Trailblazer, Heart Collector, Superfan, Genre Hopper |
+| **Biggest month** | Minutes per month, and your favourite weekday |
+| **Streak** | Your longest run of days in a row with music, and your biggest day |
+| **First song** | The first song you played that year |
+| **Exploring** | Different artists and songs, songs found online through Octo, and songs you hearted |
+| **Audio twin** | The person on your server whose taste is closest to yours, the artists you share, and a song of theirs you haven't heard (it plays) |
+| **Listening place** | A real-world place that fits your top genre and the time of day you listen most |
+| **Time machine** | Your top artist and song from earlier years still on record |
+| **Listening receipt** | A printed-style receipt with each month's top song and minutes |
+| **Summary** | A card with everything in one place, made to screenshot |
+
+**Controls**
+- **Swiping:** swipe up for the next slide and down to go back. On a computer, use the mouse wheel or the arrow keys.
+- **Playback:** slides move on by themselves. Tap or press Space to pause; press M to mute.
+
+**Music**
+- Each slide plays the song it shows: the song of the year on its slides, and a shown artist's own most played song on theirs.
+- Every other slide plays the next of your top songs, so the music changes on every slide.
+- The song playing is shown at the bottom of the screen.
+
+## Requirements
+
+- **Octo**, with its listening history on. That's the default (`Listening:Enabled`). Octo
+  records a play in `octo-config/listening/<user>.jsonl` each time someone finishes a song.
+- **Plays kept for a year:** set **Listening → KeepDays** to **365** in Octo's dashboard
+  settings. The default is 90 days, which leaves a Rewind with only the last three months.
+  Octo deletes older plays, and Rewind can only show what Octo still keeps.
+- **Docker with Compose** on the machine that has Octo's config folder.
+- **Internet access** from the container to `api.deezer.com`, for covers, previews and
+  release years. This is optional; see `DEEZER` below.
+
+## Install
+
+1. **Get the files**, on the machine that runs Octo:
+
+   ```bash
+   git clone https://github.com/<you>/octo-rewind.git
+   cd octo-rewind
    ```
-   OCTO_URL=http://<server LAN IP>:5274
+
+   With Dockge, put the folder in your stacks folder (for example `/opt/stacks/octo-rewind`),
+   and it shows up as a stack of its own.
+
+2. **Create `.env`** from the example and fill it in:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   ```ini
+   # The address Octo answers on, as your music apps use it (not localhost)
+   OCTO_URL=http://192.168.X.X:5274
+   # Your time zone
    TZ=Europe/Athens
+   # Octo's listening folder on this machine
+   LISTENING_DIR=/path/to/octo/octo-config/listening
    ```
-   `OCTO_URL` is the address your music apps use. `LISTENING_DIR` defaults to
-   `/opt/stacks/music-downloader/octo/octo-config/listening`.
-3. Start it: `docker compose up -d --build`. The build is Python and three static files with
-   nothing to compile, so it takes seconds and is fine to run on the server.
-4. Open `http://<server LAN IP>:5280`.
+
+3. **Build and start:**
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+   The image is Python with three static files and nothing to compile, so it builds in
+   seconds even on a small server.
+
+4. **Open** `http://<server IP>:5280` and sign in with your Octo username and password.
+
+The first time each person opens their Rewind takes about 5–10 seconds while covers and
+release years are looked up. After that it opens at once.
 
 ## Settings
 
+Set these in `.env`; `compose.yaml` reads them.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `OCTO_URL` | (required) | Octo's address, used to check sign-ins. It has to work from inside a container, so use the LAN IP or hostname, not `localhost`. |
+| `TZ` | `UTC` | Your time zone, as a name like `Europe/Athens` or `America/New_York`. Plays are counted on your local days and hours. |
+| `LISTENING_DIR` | `/opt/stacks/music-downloader/octo/octo-config/listening` | Octo's `listening` folder on this machine, mounted read-only. |
+| `DEEZER` | `true` | Covers, artist photos, song previews and release years from Deezer. With `false` the slides have no pictures or music, and there's no listening age. |
+| `AUDIO_TWIN` | `true` | The Audio twin slide. `false` leaves it out. |
+
+To change the port, edit the first number in `ports:` in `compose.yaml` (`"5280:8080"`).
+
+**Resource limits:** `compose.yaml` caps the container at 256 MB of memory and half a CPU.
+It idles at about 17 MB and peaks under 30 MB.
+
+## How it works
+
+**Reading plays.** Each line in a person's `.jsonl` file is one finished song: artist,
+title, album, genre, seconds played, when it started, the app, whether it came from the
+library or was found online, and whether it was hearted. Rewind reads the file whenever
+someone opens their Rewind and works everything out on the spot. Nothing is stored, so the
+numbers stay current. A song shows up once Octo has written it, which happens when the next
+song starts.
+
+**The year.** Plays are counted in the configured time zone, from January 1 to December 31.
+The newest year with plays opens first, and earlier years are in the year picker.
+
+**Top artists and songs** are ranked by number of plays, with minutes as the tie-breaker.
+Genres are ranked by minutes.
+
+**Listening age.** Rewind looks up the release year of each of your 30 most played songs
+on Deezer, then finds the year that half of your plays (weighted by play count) came out in
+or before. The age is how old someone who was 18 that year would be now, because the music
+people hear around 18 tends to stay with them. Remasters count from their own release date,
+so treat it as an estimate. It needs at least 5 songs with known release years. When last
+year has enough plays, last year's age is shown for comparison.
+
+**Sound status.** Six measures are each scaled against a strong year, and the highest one
+wins:
+
+| Status | Measure |
+|---|---|
+| Replay Royalty | plays per different song |
+| The Wanderer | different artists per play |
+| Trailblazer | share of songs found online through Octo |
+| Heart Collector | share of songs hearted |
+| Superfan | share of plays by your top artist |
+| Genre Hopper | how small your top genre's share is |
+
+Octo doesn't record skipped songs, so skips aren't part of it.
+
+**Audio twin.** Each person's plays are counted per artist, and the closest match on the
+server is found by cosine similarity. The slide shows their name, the match percentage,
+the artists you share, and their most played song that you never played. Only people with
+at least 20 plays that year are compared.
+
+**Listening place.** Your top genre picks one of 13 places (for example "A warehouse rave in
+Berlin" for electronic music, or "A taverna in Plaka, Athens" for laïkó). The hour you
+listen most picks the time of day.
+
+**Covers and music.**
+- **Source:** covers, artist photos, 30-second previews and release years come from Deezer's public API, which needs no key or account.
+- **What's remembered:** lookups are kept in the `rewind-data` volume, so each song is looked up once.
+- **Preview links:** Deezer's links expire after a few minutes, so they're refreshed when needed and never stored.
+- **Rate limit:** requests are paced under Deezer's limit.
+- **Missing songs:** a song Deezer doesn't have gets no picture. Its slide plays the next song instead.
+
+## Privacy and security
+
+- **Read-only access to Octo's data.** The listening folder is mounted `:ro`, and Rewind
+  never writes to Octo or Navidrome.
+- **Passwords are never stored.** Rewind checks the username and password with a single
+  Subsonic `ping` to Octo, using a salted token, then keeps only the username in a signed,
+  `HttpOnly` cookie. The cookie lasts 12 hours, and all cookies stop working when the
+  container restarts. After 10 failed sign-ins in 5 minutes, an address has to wait.
+- **Everyone sees only their own year.** The cookie is signed with a random secret, so it
+  can't be edited to show someone else's.
+- **Other people's data** is used in two places:
+  - **Rank** shows your place but no names.
+  - **Audio twin** shows the other person's name, the match percentage and the artists you
+    share. If anyone on your server would mind, set `AUDIO_TWIN=false`.
+- **Outgoing traffic:** the container contacts only Octo and `api.deezer.com`. A viewer's
+  browser loads covers and previews from Deezer's servers.
+- **Exposure:** it's built for a home network. To reach it from outside, put it behind a
+  reverse proxy with HTTPS. It speaks plain HTTP itself.
+- **Hardening:** the container runs as a non-root user (uid 10001) with resource limits.
+
+## Updating
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Hard-refresh the page afterwards (Ctrl+Shift+R) so the browser loads the new files.
+
+## Building and running without Docker
+
+**Build the image by itself**, for example to build on one machine and run it on another:
+
+```bash
+docker build -t octo-rewind:local .
+docker save octo-rewind:local | gzip > octo-rewind.tar.gz   # copy it over, then:
+docker load -i octo-rewind.tar.gz
+```
+
+**Run it directly** with Python 3.11 or newer. There are no packages to install:
+
+```bash
+OCTO_URL=http://192.168.X.X:5274 \
+LISTENING_DIR=/path/to/octo/octo-config/listening \
+CACHE_FILE=./data/deezer-cache.json \
+TZ=Europe/Athens PORT=5280 \
+python3 app.py
+```
+
 | Variable | Default | |
 |---|---|---|
-| `OCTO_URL` | (required) | Octo's address, for checking sign-ins |
-| `TZ` | `UTC` | puts plays on the right local day and hour |
-| `DEEZER` | `true` | covers, song previews and release years (for the listening age) from Deezer |
-| `AUDIO_TWIN` | `true` | the slide naming the person on this server with the closest taste |
-| `LISTENING_DIR` | the music-downloader stack's path | Octo's `listening` folder, mounted read-only |
+| `PORT` | `8080` | The port the app listens on |
+| `CACHE_FILE` | `/data/deezer-cache.json` | Where Deezer lookups are remembered |
 
 ## Troubleshooting
 
-- **"Nothing to rewind"**: the year has no plays on record for that person. Check that
-  `LISTENING_DIR` points at the right folder:
-  `docker exec octo-rewind ls /listening`.
-- **`Permission denied` reading `/listening`**: the app runs as a non-root user (uid 10001),
-  and Octo's files aren't readable by others. Add `user: "0"` under `octo-rewind:` in
-  `compose.yaml`. The folder stays read-only either way.
-- **Sign-in says it can't reach Octo**: `OCTO_URL` must work from inside a container, so use
-  the server's LAN IP, not `localhost`.
+- **"Nothing to rewind"**
+  - **Cause:** Octo has no plays on record for that person and year.
+  - **Check:** look at what the container sees with `docker exec octo-rewind ls /listening`.
+    Each person who has listened through Octo has a `<username>.jsonl` file there.
+  - **Fix:** if the folder is empty, `LISTENING_DIR` points at the wrong folder.
+- **`Permission denied` reading `/listening`**
+  - **Cause:** the app runs as uid 10001, and Octo's files aren't readable by other users.
+  - **Fix:** add `user: "0"` under `octo-rewind:` in `compose.yaml`. The folder stays
+    read-only either way.
+- **"Could not reach Octo to check your account"**
+  - **Cause:** `OCTO_URL` isn't reachable from inside the container.
+  - **Fix:** use the server's LAN IP and Octo's port, not `localhost`. To test it, run
+    `docker exec octo-rewind sh -c 'wget -qO- "$OCTO_URL/rest/ping.view"'`. Any answer,
+    even an error about missing parameters, means Octo is reachable.
+- **No pictures or music**
+  - **Cause:** the container can't reach `api.deezer.com`, or `DEEZER=false` is set.
+  - **Note:** browsers only start sound after you tap or press a key once. The "Play my
+    year" button counts.
+- **Slides start in the middle of the year**
+  - **Cause:** Octo only keeps plays for `KeepDays`. The minutes slide says from which day
+    your plays are on record. Set KeepDays to 365.
 
-## Files
+## Project layout
 
-- `app.py`: the server. It reads plays, works out the year, fetches Deezer art and handles
-  sign-in. It uses only Python's standard library.
-- `static/`: the story player, in plain HTML, CSS and JavaScript, with nothing loaded from
-  the internet except Deezer's images and previews.
+```
+app.py             the server: reads plays, works out the year, Deezer lookups, sign-in
+                   (Python standard library only)
+static/index.html  the page: sign-in, loading and the player
+static/rewind.css  the look: the feed, slides, charts and receipt
+static/rewind.js   the player: builds the slides, the swipeable feed, music and controls
+Dockerfile         python:3.12-alpine with time-zone data, runs as a non-root user
+compose.yaml       the stack: port 5280, read-only listening folder, cache volume, limits
+.env.example       the settings to copy into .env
+```
