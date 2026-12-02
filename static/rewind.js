@@ -79,15 +79,25 @@ const THEMES = {
 function buildSlides(story) {
   const songs = story.topSongs || [];
   const artists = story.topArtists || [];
-  const soundtrack = story.soundtrack || [];
-  // A slide's own song: the soundtrack's entry for this song or artist, when Deezer has it.
-  const songTrack = (song) => song && soundtrack.find((t) => t.artist === song.artist && t.title === song.title);
-  // The top artist's slide plays their most played song, unless that is the song of the year,
-  // which keeps its own slide: then their next one.
-  const artistTrack = (name) => {
-    const theirs = soundtrack.filter((t) => t.artist.toLowerCase() === name.toLowerCase());
-    const songOfYear = songTrack(songs[0]);
-    return theirs.find((t) => t !== songOfYear) || theirs[0];
+  // A song as a slide's music, when Deezer has a preview of it. One song is always one track,
+  // so on slides in a row that show it, it simply plays on.
+  const tracks = new Map();
+  const asTrack = (song) => {
+    if (!song || !song.preview) return undefined;
+    const key = `${song.artist}\u0000${song.title}`.toLowerCase();
+    if (!tracks.has(key)) tracks.set(key, { artist: song.artist, title: song.title, preview: song.preview, cover: song.cover });
+    return tracks.get(key);
+  };
+  const soundtrack = (story.soundtrack || []).map(asTrack).filter(Boolean);
+  const songTrack = asTrack;
+  // An artist's slide plays one of their own most played songs: their #1, unless a slide of its
+  // own features it (the song of the year, or the #2 song on the top songs slide), then their
+  // next one; their #1 anyway when they have no other.
+  const featured = () => [asTrack(songs[0]), asTrack(songs[1])];
+  const artistTrack = (artist) => {
+    if (!artist) return undefined;
+    const theirs = (artist.songs || []).map(asTrack).filter(Boolean);
+    return theirs.find((t) => !featured().includes(t)) || theirs[0];
   };
   const slides = [];
 
@@ -188,7 +198,7 @@ function buildSlides(story) {
     slides.push({
       theme: "artist",
       duration: 9000,
-      track: artistTrack(top.name),
+      track: artistTrack(top),
       render: () => [
         ...blobs([["#ff3d7f", 240, -25, 60, 40, -30], ["#ffd23f", 120, 75, 10, -20, 40]]),
         rise(el("h3", {}, "Your top artist was"), 0.1),
@@ -203,6 +213,8 @@ function buildSlides(story) {
   if (artists.length > 1) {
     slides.push({
       theme: "artists",
+      // The artist after the one the slide before played.
+      track: artistTrack(artists[1]),
       duration: 8000,
       render: () => [
         ...blobs([["#7b2ff7", 260, 55, 65, -30, -30]]),
@@ -242,6 +254,7 @@ function buildSlides(story) {
     const peak = j.months.indexOf(max);
     slides.push({
       theme: "journey",
+      track: songTrack(songs[0]),
       duration: 8000,
       render: () => [
         rise(el("div", { class: "kicker", style: "color:#ff3d7f" }, "Top song journey"), 0.1),
@@ -345,6 +358,7 @@ function buildSlides(story) {
   // 12. First song
   slides.push({
     theme: "first",
+    track: songTrack(story.firstSong),
     duration: 6000,
     render: () => [
       ...blobs([["#ffd23f", 180, -15, 70, 40, -20], ["#ff3d7f", 120, 70, 8, -30, 30]]),
@@ -378,7 +392,7 @@ function buildSlides(story) {
     slides.push({
       theme: "twin",
       duration: 9000,
-      track: t.song && t.song.preview ? { ...t.song } : undefined,
+      track: songTrack(t.song),
       render: () => [
         ...blobs([["#ff4fd8", 200, -20, 10, 40, 30], ["#00e5ff", 180, 60, 65, -30, -30]]),
         rise(el("h3", {}, "Your audio twin on this server"), 0.1),
@@ -415,6 +429,7 @@ function buildSlides(story) {
     const past = story.timeMachine.slice(-3);
     slides.push({
       theme: "machine",
+      track: songTrack(past[past.length - 1].song),
       duration: 9000,
       render: () => [
         ...blobs([["#00e5ff", 160, 70, 5, -20, 30]]),

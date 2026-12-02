@@ -201,6 +201,8 @@ def read_plays(path: Path) -> list[Play]:
 
 # How many of the year's most played songs are looked up for the slides' music.
 SOUNDTRACK_SIZE = 15
+# How many of each top artist's own most played songs are looked up, for their slides.
+ARTIST_SONGS = 3
 
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 MONTHS = ["January", "February", "March", "April", "May", "June", "July",
@@ -355,11 +357,21 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
     def ranked(counter: Counter[str], seconds: Counter[str]) -> list[str]:
         return sorted(counter, key=lambda k: (-counter[k], -seconds[k]))
 
+    songs_ranked = ranked(song_plays, song_seconds)
+    # Each top artist with their own most played songs, so their slides play their music.
+    songs_by_artist: dict[str, list[str]] = defaultdict(list)
+    for k in songs_ranked:
+        songs_by_artist[song_info[k]["artist"].lower()].append(k)
     top_artists = [
-        {"name": artist_name[k], "plays": artist_plays[k], "minutes": round(artist_seconds[k] / 60)}
+        {
+            "name": artist_name[k],
+            "plays": artist_plays[k],
+            "minutes": round(artist_seconds[k] / 60),
+            "songs": [{"artist": song_info[s]["artist"], "title": song_info[s]["title"], "plays": song_plays[s]}
+                      for s in songs_by_artist[k][:ARTIST_SONGS]],
+        }
         for k in ranked(artist_plays, artist_seconds)[:5]
     ]
-    songs_ranked = ranked(song_plays, song_seconds)
     top_songs = [
         {**song_info[k], "plays": song_plays[k], "minutes": round(song_seconds[k] / 60)}
         for k in songs_ranked[:5]
@@ -640,16 +652,14 @@ def decorate(story: dict) -> dict:
         more = list(pool.map(lambda s: ART.track(s["artist"], s["title"]), story["moreSongs"]))
         artists = list(pool.map(lambda a: ART.artist(a["name"]), story["topArtists"]))
         albums = list(pool.map(lambda a: ART.album(a["artist"], a["album"]), story["topAlbums"][:1]))
-        # Each top artist's own most played song, for the artist slide's music.
-        top_song_of = {}
-        for song in story["topSongs"]:
-            top_song_of.setdefault(song["artist"].lower(), song)
-        first = story["topArtists"][0] if story["topArtists"] else None
-        artist_song = None
-        if first:
-            pick = top_song_of.get(first["name"].lower())
-            if pick:
-                artist_song = ART.track(pick["artist"], pick["title"])
+        # Every song a slide shows, so the slide can play it: each top artist's own most
+        # played songs, the first song of the year and the time machine's songs.
+        shown = [song for artist in story["topArtists"] for song in artist["songs"]]
+        shown.append(story["firstSong"])
+        shown.extend(past["song"] for past in story.get("timeMachine") or [])
+        shown_art = list(pool.map(lambda s: ART.track(s["artist"], s["title"]), shown))
+    for song, art in zip(shown, shown_art):
+        song.update({k: v for k, v in art.items() if k in ("cover", "preview")})
     for song, art in zip(story["topSongs"], songs):
         song.update({k: v for k, v in art.items() if k in ("cover", "preview")})
     for song, art in zip(story["moreSongs"], more):
@@ -667,8 +677,6 @@ def decorate(story: dict) -> dict:
     for album, art in zip(story["topAlbums"], albums):
         if art.get("cover"):
             album["cover"] = art["cover"]
-    if first and artist_song and artist_song.get("preview"):
-        first["preview"] = artist_song["preview"]
     twin = story.get("twin")
     if twin and twin.get("song"):
         twin["song"].update(ART.track(twin["song"]["artist"], twin["song"]["title"]))
