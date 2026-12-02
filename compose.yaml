@@ -6,6 +6,11 @@ services:
     image: octo-rewind:local
     container_name: octo-rewind
     restart: unless-stopped
+    # It idles at about 17 MB and peaks under 30 MB; these only stop a runaway bug from
+    # affecting the rest of the server.
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
     ports:
       - "5280:8080"
     environment:
