@@ -35,6 +35,8 @@ CACHE_FILE = Path(os.environ.get("CACHE_FILE", "/data/deezer-cache.json"))
 OCTO_URL = os.environ.get("OCTO_URL", "").rstrip("/")
 PORT = int(os.environ.get("PORT", "8080"))
 USE_DEEZER = os.environ.get("DEEZER", "true").lower() not in ("0", "false", "no", "off")
+# The Audio Twin slide names the person on this server whose taste is closest.
+SHOW_TWIN = os.environ.get("AUDIO_TWIN", "true").lower() not in ("0", "false", "no", "off")
 STATIC_DIR = Path(__file__).parent / "static"
 SESSION_HOURS = 12
 USER_AGENT = "octo-rewind/1.0"
@@ -234,6 +236,67 @@ def persona(hour: int) -> dict[str, str]:
     return {"name": "Night Owl", "line": "Your best listening happened after dark."}
 
 
+# How many of the year's most played songs date the listening age.
+AGE_SONGS = 30
+
+# Sound Status: six ways a year can sound, each with what decides it.
+STATUSES = {
+    "replay": ("Replay Royalty", "When you love a song, you really love it: you played your favourites again and again."),
+    "wander": ("The Wanderer", "You never stayed in one place for long: artist after artist, all year."),
+    "trailblazer": ("Trailblazer", "You went looking: a big share of your year was songs you found online through Octo."),
+    "hearts": ("Heart Collector", "You heard it, you hearted it. Your favourites list grew all year."),
+    "superfan": ("Superfan", "One artist owned your year, and you were there for every song."),
+    "hopper": ("Genre Hopper", "No single sound could hold you: your genres were spread wide."),
+}
+
+
+def sound_status(*, plays: int, distinct_songs: int, distinct_artists: int, found_online: int,
+                 hearted: int, top_artist_plays: int, genre_shares: list[int]) -> dict:
+    """The status whose measure stands out most, each scaled 0 to 1 against a strong year."""
+    songs = max(distinct_songs, 1)
+    scores = {
+        "replay": min(1.0, (plays / songs) / 12),           # 12 plays a song is a lot
+        "wander": min(1.0, (distinct_artists / max(plays, 1)) / 0.25),  # a new artist every 4 plays
+        "trailblazer": min(1.0, (found_online / songs) / 0.5),          # half the songs found online
+        "hearts": min(1.0, (hearted / songs) / 0.3),        # a heart for 3 songs in 10
+        "superfan": min(1.0, (top_artist_plays / max(plays, 1)) / 0.4),  # 40% of plays one artist
+        "hopper": min(1.0, (100 - (genre_shares[0] if genre_shares else 100)) / 70),  # top genre small
+    }
+    key = max(scores, key=scores.get)
+    name, line = STATUSES[key]
+    return {"key": key, "name": name, "line": line}
+
+
+# Listening Place: a real place for a sound, by words in the top genre; the first match wins.
+PLACES = [
+    (("laiko", "λαϊκ", "rebetiko", "ρεμπέτ", "entekhno", "έντεχν", "greek"), "A taverna in Plaka, Athens", "#0d5c8c", "#f2c14e"),
+    (("techno", "house", "electronic", "edm", "dance", "trance", "drum"), "A warehouse rave in Berlin", "#141414", "#00e5ff"),
+    (("hip-hop", "hip hop", "rap", "trap", "drill", "grime"), "A rooftop in Brooklyn", "#2b1a0f", "#ff9f1c"),
+    (("metal", "punk", "hardcore", "grunge"), "A packed basement show in Seattle", "#1a0b0b", "#ff3b30"),
+    (("rock", "indie", "alternative", "britpop", "shoegaze"), "A sweaty club in Manchester", "#1c1530", "#ff5a36"),
+    (("jazz", "soul", "blues", "funk", "r&b", "rnb"), "A smoky jazz bar in New Orleans", "#2a0f1f", "#ffb347"),
+    (("classical", "orchestra", "piano", "ambient", "soundtrack", "score"), "A concert hall in Vienna", "#101828", "#e8d5a3"),
+    (("latin", "reggaeton", "salsa", "bachata", "cumbia"), "A beach party in San Juan", "#0b3d3a", "#ff6f91"),
+    (("folk", "country", "acoustic", "americana", "singer"), "A campfire in the Rockies", "#1d2b16", "#ffb000"),
+    (("psychedelic", "psych", "stoner"), "A desert festival at sunrise", "#3b1d0f", "#ffd166"),
+    (("afro", "amapiano", "highlife", "world"), "A street festival in Lagos", "#173b0f", "#ffcc00"),
+    (("k-pop", "kpop", "j-pop", "jpop", "anime"), "A neon arcade in Tokyo", "#140b2e", "#ff4fd8"),
+    (("pop",), "A late-night drive through Los Angeles", "#2b0f3a", "#ff7eb6"),
+]
+
+
+def listening_place(genre: str, hour: int) -> dict:
+    words = genre.lower()
+    place, bg, accent = "A record shop in Lisbon", "#22301f", "#f4a259"
+    for keys, name, b, a in PLACES:
+        if any(k in words for k in keys):
+            place, bg, accent = name, b, a
+            break
+    when = ("at dawn" if 5 <= hour < 11 else "in the afternoon" if 11 <= hour < 17
+            else "at sunset" if 17 <= hour < 22 else "at 2 a.m.")
+    return {"name": place, "when": when, "bg": bg, "accent": accent}
+
+
 def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> dict:
     """The year's story for one person's plays in that year."""
     if not plays:
@@ -331,7 +394,62 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
     if len(everyone_minutes) > 1:
         rank = {"place": 1 + sum(1 for m in everyone_minutes if m > minutes), "of": len(everyone_minutes)}
 
+    # Top Song Journey: the song of the year, month by month.
+    journey = None
+    if songs_ranked:
+        top_key = songs_ranked[0]
+        by_month: Counter[int] = Counter()
+        first_heard = None
+        for play, when in local:
+            if song_key(play.artist, play.title) == top_key:
+                by_month[when.month] += 1
+                first_heard = first_heard or when
+        peak = max(by_month, key=by_month.get)
+        journey = {
+            "months": [by_month[m] for m in range(1, 13)],
+            "first": first_heard.date().isoformat(),
+            "peakMonth": MONTHS[peak - 1],
+            "peakPlays": by_month[peak],
+        }
+
+    # Listening Receipt: each month's minutes, top song and top artist.
+    month_song: dict[int, Counter[str]] = defaultdict(Counter)
+    month_artist: dict[int, Counter[str]] = defaultdict(Counter)
+    for play, when in local:
+        month_song[when.month][song_key(play.artist, play.title)] += 1
+        month_artist[when.month][play.artist.lower()] += 1
+    receipt = []
+    for m in range(1, 13):
+        if not month_song[m]:
+            continue
+        s_key = month_song[m].most_common(1)[0][0]
+        receipt.append({
+            "month": MONTHS[m - 1],
+            "minutes": round(month_seconds[m] / 60),
+            "song": song_info[s_key]["title"],
+            "artist": artist_name[month_artist[m].most_common(1)[0][0]],
+        })
+
+    status = sound_status(
+        plays=len(plays),
+        distinct_songs=len(song_plays),
+        distinct_artists=len(artist_plays),
+        found_online=len(found_online),
+        hearted=len(hearted),
+        top_artist_plays=artist_plays[ranked(artist_plays, artist_seconds)[0]],
+        genre_shares=[g["share"] for g in top_genres],
+    )
+
     return {
+        # Internal, for the audio twin and listening age; removed before the story is sent.
+        "_artists": dict(artist_plays),
+        "_songs": {k: song_plays[k] for k in song_plays},
+        "_songInfo": song_info,
+        "_weights": [(song_info[k]["artist"], song_info[k]["title"], song_plays[k]) for k in songs_ranked[:AGE_SONGS]],
+        "journey": journey,
+        "receipt": receipt,
+        "soundStatus": status,
+        "place": listening_place(top_genres[0]["name"] if top_genres else "", top_hour),
         "year": year,
         "empty": False,
         "since": first_when.date().isoformat(),
@@ -377,8 +495,18 @@ class DeezerArt:
             self.cache = {}
         # Preview links by Deezer track id, with when each expires; in memory only.
         self.previews: dict[int, tuple[str, float]] = {}
+        self.pace = threading.Lock()
+        self.next_at = 0.0
+
+    # Deezer allows 50 requests in 5 seconds; this keeps well under it.
+    MIN_GAP = 0.12
 
     def _get(self, url: str) -> dict | None:
+        with self.pace:
+            wait = self.next_at - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            self.next_at = time.monotonic() + self.MIN_GAP
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
             with urllib.request.urlopen(request, timeout=8) as response:
@@ -398,6 +526,33 @@ class DeezerArt:
     def track(self, artist: str, title: str) -> dict:
         """The song's cover and a fresh preview link. The cover and Deezer's track id are kept;
         preview links are signed and expire within minutes, so each is asked for anew."""
+        kept = self._kept_track(artist, title)
+        found = {"cover": kept.get("cover")} if kept.get("cover") else {}
+        preview = self.preview(kept.get("id"))
+        if preview:
+            found["preview"] = preview
+        return found
+
+    def year(self, artist: str, title: str) -> int | None:
+        """The year the song came out, by Deezer's release date for it; kept once found."""
+        kept = self._kept_track(artist, title)
+        if "year" in kept:
+            return kept["year"]
+        if not kept.get("id"):
+            return None
+        answer = self._get(f"https://api.deezer.com/track/{int(kept['id'])}")
+        if answer is None:
+            return None
+        self._remember_preview(kept["id"], answer.get("preview"))
+        match = re.match(r"(\d{4})", str(answer.get("release_date") or ""))
+        year = int(match.group(1)) if match and match.group(1) != "0000" else None
+        with self.lock:
+            self.cache.setdefault("t:" + song_key(artist, title), {})["year"] = year
+            self._save()
+        return year
+
+    def _kept_track(self, artist: str, title: str) -> dict:
+        """Deezer's track id and cover for the song, searched for once and kept (misses too)."""
         key = "t:" + song_key(artist, title)
         with self.lock:
             kept = self.cache.get(key)
@@ -416,11 +571,7 @@ class DeezerArt:
                 with self.lock:
                     self.cache[key] = kept
                     self._save()
-        found = {"cover": kept.get("cover")} if kept.get("cover") else {}
-        preview = self.preview(kept.get("id"))
-        if preview:
-            found["preview"] = preview
-        return found
+        return kept
 
     def preview(self, track_id: int | None) -> str | None:
         """A preview link for Deezer's track, asked for again once the last one is near expiry."""
@@ -518,7 +669,92 @@ def decorate(story: dict) -> dict:
             album["cover"] = art["cover"]
     if first and artist_song and artist_song.get("preview"):
         first["preview"] = artist_song["preview"]
+    twin = story.get("twin")
+    if twin and twin.get("song"):
+        twin["song"].update(ART.track(twin["song"]["artist"], twin["song"]["title"]))
     return story
+
+
+# The age the songs we love most usually come from: music heard at about 18 stays with us
+# (the "reminiscence bump"), so a year of songs from 2010 sounds like someone 18 in 2010.
+FORMATIVE_AGE = 18
+
+
+def listening_age(weights: list[tuple[str, str, int]], year: int) -> dict | None:
+    """The age the year sounds like: the release year half of its plays came before
+    (weighted by plays), taken as the year its listener was 18."""
+    dated: list[tuple[int, int]] = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        years = list(pool.map(lambda w: ART.year(w[0], w[1]), weights))
+    for (_, _, plays), released in zip(weights, years):
+        if released and 1900 < released <= year:
+            dated.append((released, plays))
+    if len(dated) < 5:
+        return None
+    dated.sort()
+    half = sum(p for _, p in dated) / 2
+    running = 0
+    middle = dated[-1][0]
+    for released, plays in dated:
+        running += plays
+        if running >= half:
+            middle = released
+            break
+    age = max(10, min(99, year - middle + FORMATIVE_AGE))
+    decade = middle // 10 * 10
+    return {"age": age, "middleYear": middle, "decade": f"{decade}s", "dated": len(dated)}
+
+
+def audio_twin(mine: dict, others: dict[str, dict]) -> dict | None:
+    """The person on this server whose year sounds most like this one: cosine similarity of
+    plays by artist. With the artists both played most, and their most played song this
+    person never played."""
+    a = mine["_artists"]
+    norm_a = sum(v * v for v in a.values()) ** 0.5
+    best = None
+    for name, other in others.items():
+        b = other["_artists"]
+        norm_b = sum(v * v for v in b.values()) ** 0.5
+        if not norm_a or not norm_b:
+            continue
+        score = sum(a[k] * b[k] for k in a.keys() & b.keys()) / (norm_a * norm_b)
+        if best is None or score > best[0]:
+            best = (score, name, other)
+    if best is None or best[0] < 0.05:
+        return None
+    score, name, other = best
+    shared = sorted(a.keys() & other["_artists"].keys(), key=lambda k: -(a[k] + other["_artists"][k]))
+    artist_names = {k.lower(): v["artist"] for v in mine["_songInfo"].values() for k in [v["artist"]]}
+    pick = next((k for k in sorted(other["_songs"], key=lambda k: -other["_songs"][k]) if k not in mine["_songs"]), None)
+    song = None
+    if pick:
+        info = other["_songInfo"][pick]
+        song = {"artist": info["artist"], "title": info["title"]}
+    return {
+        "name": name,
+        "match": round(100 * score),
+        "shared": [artist_names.get(k, k) for k in shared[:3]],
+        "song": song,
+    }
+
+
+def time_machine(plays: list[Play], year: int) -> list[dict]:
+    """Each earlier year still on record: its minutes, top artist and top song."""
+    earlier = []
+    for past in sorted({p.played_at.astimezone(TZ).year for p in plays if p.played_at.astimezone(TZ).year < year}):
+        those = in_year(plays, past)
+        if len(those) < 20:
+            continue
+        artists = Counter(p.artist for p in those)
+        songs = Counter((p.artist, p.title) for p in those)
+        (song_artist, song_title), _ = songs.most_common(1)[0]
+        earlier.append({
+            "year": past,
+            "minutes": round(sum(p.seconds for p in those) / 60),
+            "artist": artists.most_common(1)[0][0],
+            "song": {"artist": song_artist, "title": song_title},
+        })
+    return earlier
 
 
 # ----------------------------------------------------------------------------- stories
@@ -534,18 +770,38 @@ def story_for(user_key: str, year: int | None) -> dict:
         year = years[0] if years else datetime.now(TZ).year
     mine = in_year(plays, year)
     my_minutes = sum(p.seconds for p in mine) / 60
+    names = display_names()
     everyone = []
+    others: dict[str, dict] = {}
     for key, other in files.items():
         if key == user_key:
             everyone.append(my_minutes)
             continue
-        minutes = sum(p.seconds for p in in_year(read_plays(other), year)) / 60
+        theirs = in_year(read_plays(other), year)
+        minutes = sum(p.seconds for p in theirs) / 60
         if minutes > 0:
             everyone.append(minutes)
+        if len(theirs) >= 20:
+            others[names.get(key, key)] = summarize(theirs, year, [])
     story = summarize(mine, year, [round(m) for m in everyone])
     story["years"] = years
-    story["name"] = display_names().get(user_key, user_key)
-    return decorate(story)
+    story["name"] = names.get(user_key, user_key)
+    if story.get("empty"):
+        return story
+    story["twin"] = audio_twin(story, others) if SHOW_TWIN else None
+    story["timeMachine"] = time_machine(plays, year)
+    story = decorate(story)
+    if USE_DEEZER:
+        story["listeningAge"] = listening_age(story["_weights"], year)
+        last = in_year(plays, year - 1)
+        if story["listeningAge"] and len(last) >= 50:
+            before = summarize(last, year - 1, [])
+            then = listening_age(before["_weights"], year - 1)
+            if then:
+                story["listeningAge"]["lastYear"] = then["age"]
+    for internal in [k for k in story if k.startswith("_")]:
+        del story[internal]
+    return story
 
 
 # ----------------------------------------------------------------------------- sign-in

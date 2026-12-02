@@ -177,6 +177,24 @@ button, input { font: inherit; }
 .stat b { display: block; font-family: var(--display); font-size: 2rem; line-height: 1; }
 .stat span { font-size: 0.85rem; opacity: 0.8; }
 
+.twin-art { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: none; background: rgba(255, 255, 255, 0.15); }
+
+/* the listening receipt */
+.receipt {
+  background: #fffdf7; color: #111; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.78rem; line-height: 1.5; padding: 18px 16px 22px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+  transform: rotate(-1.2deg);
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+          mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+}
+.r-head, .r-foot { text-align: center; font-weight: 700; letter-spacing: 0.08em; }
+.r-rule { border-top: 2px dashed #111; margin: 8px 0; }
+.r-lines { list-style: none; padding: 0; margin: 0; }
+.r-lines li { display: grid; grid-template-columns: 2.6em 1fr auto; gap: 8px; }
+.r-s { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.r-n { font-variant-numeric: tabular-nums; }
+.r-total { display: flex; justify-content: space-between; font-weight: 700; }
+
 /* the summary card */
 .summary { gap: 10px; }
 .summary .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

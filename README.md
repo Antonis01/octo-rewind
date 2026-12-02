@@ -7,6 +7,15 @@ streak, and a summary card. Every slide plays a different one of your top songs 
 on by themselves; swipe up or down (or use the arrow keys or mouse wheel) to move yourself,
 tap to pause.
 
+Slides, in order: your minutes, **listening age** (from the release years of what you played
+most, and last year's for comparison), where you rank on the server, top genres, top artist
+and top 5, song of the year and its **journey** month by month, top 5 songs, your listening
+personality, **sound status** (one of six, from your repeats, variety, discoveries, hearts and
+loyalty), busiest month, longest streak, first song of the year, discoveries, your **audio
+twin** on this server, your **listening place**, the **time machine** (earlier years still on
+record) and a **listening receipt**, then a summary card. They're modelled on Spotify Wrapped
+2026, worked out from what Octo records. Octo doesn't record skips, so nothing here uses them.
+
 It's a separate app. It **reads** Octo's listening logs (`octo-config/listening/`) and never
 writes to them, and it doesn't change Octo or its container.
 
@@ -22,6 +31,11 @@ writes to them, and it doesn't change Octo or its container.
   with no key or account. Covers are remembered in the `rewind-data` volume. Preview links
   expire within minutes, so they're fetched fresh each time. Set `DEEZER=false` to turn this
   off; the slides then run without music or pictures.
+- **Audio twin:** it compares everyone's plays by artist and names the closest match, with
+  the artists you share and a song they played most that you never did. Nobody sees anyone
+  else's numbers. `AUDIO_TWIN=false` turns it off.
+- **Listening age:** release dates come from Deezer and are remembered. A remaster counts
+  from its own release, so the age is an estimate.
 - **Time span:** Octo keeps plays for `Listening:KeepDays` days, 90 by default. For a full
   year, set it to 365 in Octo's dashboard settings.
 
@@ -45,7 +59,8 @@ writes to them, and it doesn't change Octo or its container.
 |---|---|---|
 | `OCTO_URL` | (required) | Octo's address, for checking sign-ins |
 | `TZ` | `UTC` | puts plays on the right local day and hour |
-| `DEEZER` | `true` | covers and song previews from Deezer |
+| `DEEZER` | `true` | covers, song previews and release years (for the listening age) from Deezer |
+| `AUDIO_TWIN` | `true` | the slide naming the person on this server with the closest taste |
 | `LISTENING_DIR` | the music-downloader stack's path | Octo's `listening` folder, mounted read-only |
 
 ## Troubleshooting

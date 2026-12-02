@@ -22,6 +22,7 @@ function el(tag, props, ...children) {
 }
 
 const fmt = (n) => Number(n).toLocaleString();
+const listOf = (items) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
 function localDate(iso) {
@@ -66,6 +67,12 @@ const THEMES = {
   first:     ["#3a86ff", "#fbfaf7"],
   discovery: ["#00b4a6", "#04201d"],
   summary:   ["#15151f", "#fbfaf7"],
+  age:       ["#ff7eb6", "#1a0612"],
+  journey:   ["#f4f1de", "#1b1b1b"],
+  status:    ["#ff4fd8", "#1a0016"],
+  twin:      ["#3a0ca3", "#fbfaf7"],
+  machine:   ["#0f172a", "#fbfaf7"],
+  receipt:   ["#d9d2c3", "#111111"],
   empty:     ["#1b1b3a", "#fbfaf7"],
 };
 
@@ -116,6 +123,29 @@ function buildSlides(story) {
         : null,
     ],
   });
+
+  // Listening age
+  if (story.listeningAge) {
+    const la = story.listeningAge;
+    const change = la.lastYear ? la.lastYear - la.age : 0;
+    slides.push({
+      theme: "age",
+      duration: 8000,
+      render: () => [
+        ...blobs([["#ffd23f", 220, 60, -10, -30, 40], ["#7b2ff7", 130, -10, 75, 30, -20]]),
+        rise(el("h3", {}, "Your listening age is"), 0.1),
+        pop(el("div", { class: "big", "data-count": la.age }, "0"), 0.4),
+        rise(el("h2", {}, `Your year sounded like the ${la.decade}.`), 1.4),
+        rise(el("p", {}, `Half of what you played came out in ${la.middleYear} or before, and the music we hear at 18 tends to stay with us.`), 1.7),
+        la.lastYear
+          ? rise(el("p", { style: "font-weight:800" }, change > 0
+              ? `Last year you were ${la.lastYear}. You got ${plural(change, "year", "years")} younger.`
+              : change < 0 ? `Last year you were ${la.lastYear}. You aged ${plural(-change, "year", "years")}.`
+              : `The same as last year. Consistent.`), 2.1)
+          : null,
+      ],
+    });
+  }
 
   // 3. Rank in the house
   if (story.rank && story.rank.of > 1) {
@@ -205,6 +235,27 @@ function buildSlides(story) {
     });
   }
 
+  // Top song journey
+  if (story.journey && songs.length) {
+    const j = story.journey;
+    const max = Math.max(...j.months, 1);
+    const peak = j.months.indexOf(max);
+    slides.push({
+      theme: "journey",
+      duration: 8000,
+      render: () => [
+        rise(el("div", { class: "kicker", style: "color:#ff3d7f" }, "Top song journey"), 0.1),
+        rise(el("h2", {}, songs[0].title), 0.25),
+        rise(el("p", {}, `First played on ${dayName(j.first)}. It peaked in ${j.peakMonth}, with ${plural(j.peakPlays, "play", "plays")}.`), 0.5),
+        rise(el("div", { style: "color:#ff3d7f;margin-top:10px" },
+          el("div", { class: "chart" }, j.months.map((m, i) =>
+            el("i", { class: i === peak ? "peak" : "", style: `height:${Math.max(3, (100 * m) / max)}%;--d:${0.8 + i * 0.06}s` }))),
+          el("div", { class: "chart-labels" }, ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"].map((t) => el("span", {}, t))),
+        ), 0.7),
+      ],
+    });
+  }
+
   // 8. Top songs
   if (songs.length > 1) {
     slides.push({
@@ -241,6 +292,21 @@ function buildSlides(story) {
       ), 0.9),
     ],
   });
+
+  // Sound status
+  if (story.soundStatus) {
+    slides.push({
+      theme: "status",
+      duration: 7000,
+      render: () => [
+        el("div", { class: "ring", style: "width:380px;height:380px;left:-35%;top:-10%;border-color:#1a0016" }),
+        el("div", { class: "ring", style: "width:240px;height:240px;right:-25%;bottom:-5%;border-color:#ffd23f" }),
+        rise(el("h3", {}, "Your sound status"), 0.1),
+        pop(el("div", { class: "huge" }, story.soundStatus.name), 0.4),
+        rise(el("p", {}, story.soundStatus.line), 0.9),
+      ],
+    });
+  }
 
   // 10. Months
   const maxMonth = Math.max(...story.months, 1);
@@ -305,6 +371,89 @@ function buildSlides(story) {
       story.topApp ? rise(el("p", {}, `Mostly played on ${story.topApp}.`), 1.4) : null,
     ],
   });
+
+  // Audio twin, on this server
+  if (story.twin) {
+    const t = story.twin;
+    slides.push({
+      theme: "twin",
+      duration: 9000,
+      track: t.song && t.song.preview ? { ...t.song } : undefined,
+      render: () => [
+        ...blobs([["#ff4fd8", 200, -20, 10, 40, 30], ["#00e5ff", 180, 60, 65, -30, -30]]),
+        rise(el("h3", {}, "Your audio twin on this server"), 0.1),
+        pop(el("div", { class: "huge" }, t.name), 0.4),
+        rise(el("h2", {}, `${t.match}% match`), 0.8),
+        t.shared.length ? rise(el("p", {}, `You both kept coming back to ${listOf(t.shared)}.`), 1.1) : null,
+        t.song
+          ? rise(el("div", { class: "stat", style: "margin-top:10px;display:flex;gap:12px;align-items:center" },
+              art(t.song.cover, "twin-art", ""),
+              el("div", {}, el("span", {}, `${t.name}'s pick for you`), el("b", { style: "font-size:1.2rem;margin-top:4px" }, t.song.title), el("span", {}, t.song.artist))), 1.4)
+          : null,
+      ],
+    });
+  }
+
+  // Listening place
+  if (story.place) {
+    const pl = story.place;
+    slides.push({
+      theme: "intro",
+      colors: [pl.bg, "#fbfaf7"],
+      duration: 7000,
+      render: () => [
+        ...blobs([[pl.accent, 240, 50, 78, -30, -20], [pl.accent + "88", 110, -12, 6, 30, 30]]),
+        rise(el("h3", {}, "If your year were a place, it would be"), 0.1),
+        pop(el("div", { class: "huge", style: `color:${pl.accent}` }, pl.name), 0.4),
+        rise(el("h2", { style: "font-size:1.6rem" }, pl.when), 0.9),
+      ],
+    });
+  }
+
+  // Time machine
+  if (story.timeMachine && story.timeMachine.length) {
+    const past = story.timeMachine.slice(-3);
+    slides.push({
+      theme: "machine",
+      duration: 9000,
+      render: () => [
+        ...blobs([["#00e5ff", 160, 70, 5, -20, 30]]),
+        rise(el("div", { class: "kicker", style: "color:#00e5ff" }, "Time machine"), 0.1),
+        rise(el("h2", {}, "How your taste travelled"), 0.25),
+        el("div", { style: "display:grid;gap:10px" },
+          [...past, { year: story.year, minutes: story.minutes, artist: artists[0] && artists[0].name, song: songs[0] }].map((y, i) =>
+            rise(el("div", { class: "stat", style: y.year === story.year ? "outline:2px solid #00e5ff" : "" },
+              el("span", {}, `${y.year} · ${fmt(y.minutes)} minutes`),
+              el("b", { style: "font-size:1.3rem;margin:4px 0" }, y.artist || "—"),
+              el("span", {}, y.song ? `${y.song.title} · ${y.song.artist}` : "")), 0.5 + i * 0.25))),
+      ],
+    });
+  }
+
+  // Listening receipt
+  if (story.receipt && story.receipt.length) {
+    slides.push({
+      theme: "receipt",
+      duration: 9000,
+      render: () => [
+        rise(el("div", { class: "receipt" },
+          el("div", { class: "r-head" }, "OCTO REWIND", el("br"), `LISTENING RECEIPT · ${story.year}`, el("br"), story.name.toUpperCase()),
+          el("div", { class: "r-rule" }),
+          el("ol", { class: "r-lines" }, story.receipt.map((r) =>
+            el("li", {},
+              el("span", { class: "r-m" }, r.month.slice(0, 3).toUpperCase()),
+              el("span", { class: "r-s" }, r.song),
+              el("span", { class: "r-n" }, fmt(r.minutes))))),
+          el("div", { class: "r-rule" }),
+          el("div", { class: "r-total" }, el("span", {}, "TOTAL MINUTES"), el("span", {}, fmt(story.minutes))),
+          el("div", { class: "r-total" }, el("span", {}, "SONGS"), el("span", {}, fmt(story.distinctSongs))),
+          el("div", { class: "r-total" }, el("span", {}, "ARTISTS"), el("span", {}, fmt(story.distinctArtists))),
+          el("div", { class: "r-rule" }),
+          el("div", { class: "r-foot" }, "THANK YOU FOR LISTENING"),
+        ), 0.15),
+      ],
+    });
+  }
 
   // 14. Summary
   slides.push({
@@ -488,7 +637,7 @@ const player = {
     this.started = false;
     const feed = $("feed");
     this.sections = slides.map((slide, i) => {
-      const [bg, ink] = THEMES[slide.theme] || THEMES.intro;
+      const [bg, ink] = slide.colors || THEMES[slide.theme] || THEMES.intro;
       return el("section", { class: "slide", "data-i": i, style: `background:${bg};color:${ink}` },
         ...slide.render().filter(Boolean));
     });

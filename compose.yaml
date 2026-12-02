@@ -21,6 +21,9 @@ services:
       TZ: ${TZ:-UTC}
       # Covers and 30-second song previews from Deezer's public API. false turns them off.
       DEEZER: ${DEEZER:-true}
+      # The Audio Twin slide names the person on this server whose taste is closest to
+      # yours (only their name, match and shared artists). false leaves the slide out.
+      AUDIO_TWIN: ${AUDIO_TWIN:-true}
     volumes:
       # Octo's listening logs, read-only.
       - ${LISTENING_DIR:-/opt/stacks/music-downloader/octo/octo-config/listening}:/listening:ro
