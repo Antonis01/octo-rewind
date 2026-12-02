@@ -1,9 +1,11 @@
 # Octo Rewind
 
-A year-in-music story for everyone on an Octo server: full-screen animated slides with your
+A year-in-music story for everyone on an Octo server: full-screen slides you swipe up through, like short videos, with your
 minutes, top artists, songs and genres, your listening personality, busiest month, longest
-streak, and a summary card. While your top songs are on screen, their 30-second previews
-play.
+streak, and a summary card. Every slide plays a different one of your top songs (a
+30-second Deezer preview), shown at the bottom like a short video's music line. Slides move
+on by themselves; swipe up or down (or use the arrow keys or mouse wheel) to move yourself,
+tap to pause.
 
 It's a separate app. It **reads** Octo's listening logs (`octo-config/listening/`) and never
 writes to them, and it doesn't change Octo or its container.

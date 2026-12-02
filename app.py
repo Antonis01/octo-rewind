@@ -197,6 +197,9 @@ def read_plays(path: Path) -> list[Play]:
 
 # ----------------------------------------------------------------------------- the year
 
+# How many of the year's most played songs are looked up for the slides' music.
+SOUNDTRACK_SIZE = 15
+
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 MONTHS = ["January", "February", "March", "April", "May", "June", "July",
           "August", "September", "October", "November", "December"]
@@ -293,10 +296,13 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
         {"name": artist_name[k], "plays": artist_plays[k], "minutes": round(artist_seconds[k] / 60)}
         for k in ranked(artist_plays, artist_seconds)[:5]
     ]
+    songs_ranked = ranked(song_plays, song_seconds)
     top_songs = [
         {**song_info[k], "plays": song_plays[k], "minutes": round(song_seconds[k] / 60)}
-        for k in ranked(song_plays, song_seconds)[:5]
+        for k in songs_ranked[:5]
     ]
+    # The songs after the top 5, for the slides' music: one song per slide.
+    more_songs = [{**song_info[k], "plays": song_plays[k]} for k in songs_ranked[5:SOUNDTRACK_SIZE]]
     top_albums = [
         {**album_info[k], "plays": album_plays[k]}
         for k in sorted(album_plays, key=lambda k: -album_plays[k])[:5]
@@ -335,6 +341,7 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
         "distinctArtists": len(artist_plays),
         "topArtists": top_artists,
         "topSongs": top_songs,
+        "moreSongs": more_songs,
         "topAlbums": top_albums,
         "topGenres": top_genres,
         "hours": [round(hour_seconds[h] / 60) for h in range(24)],
@@ -472,10 +479,14 @@ ART = DeezerArt(CACHE_FILE)
 
 def decorate(story: dict) -> dict:
     """Adds Deezer art and previews to the songs and artists the story shows."""
-    if not USE_DEEZER or story.get("empty"):
+    if story.get("empty"):
         return story
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    story["soundtrack"] = []
+    if not USE_DEEZER:
+        return story
+    with ThreadPoolExecutor(max_workers=6) as pool:
         songs = list(pool.map(lambda s: ART.track(s["artist"], s["title"]), story["topSongs"]))
+        more = list(pool.map(lambda s: ART.track(s["artist"], s["title"]), story["moreSongs"]))
         artists = list(pool.map(lambda a: ART.artist(a["name"]), story["topArtists"]))
         albums = list(pool.map(lambda a: ART.album(a["artist"], a["album"]), story["topAlbums"][:1]))
         # Each top artist's own most played song, for the artist slide's music.
@@ -490,6 +501,15 @@ def decorate(story: dict) -> dict:
                 artist_song = ART.track(pick["artist"], pick["title"])
     for song, art in zip(story["topSongs"], songs):
         song.update({k: v for k, v in art.items() if k in ("cover", "preview")})
+    for song, art in zip(story["moreSongs"], more):
+        song.update({k: v for k, v in art.items() if k in ("cover", "preview")})
+    # The slides' music: every one of the year's top songs Deezer has a preview of, most
+    # played first.
+    story["soundtrack"] = [
+        {"artist": s["artist"], "title": s["title"], "preview": s["preview"], "cover": s.get("cover")}
+        for s in story["topSongs"] + story["moreSongs"]
+        if s.get("preview")
+    ]
     for artist, art in zip(story["topArtists"], artists):
         if art.get("picture"):
             artist["picture"] = art["picture"]

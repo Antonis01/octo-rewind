@@ -27,13 +27,15 @@
 
   <section id="player" class="screen" hidden>
     <div id="stage" class="stage">
-      <div class="bars" id="bars"></div>
+      <div id="feed" class="feed"></div>
+      <div class="rail" id="rail"></div>
       <div class="top-buttons">
         <button id="mute" class="icon" aria-label="Mute">♪</button>
         <button id="close" class="icon" aria-label="Sign out">✕</button>
       </div>
-      <div id="slide" class="slide"></div>
-      <div class="hint" id="hint">Tap right for next · left for back · hold to pause</div>
+      <div class="np" id="np" hidden><span class="np-disc" id="np-disc"></span><span class="np-text" id="np-text"></span></div>
+      <div class="hint" id="hint">Swipe up for next · tap to pause</div>
+      <div class="pause-badge" aria-hidden="true">❚❚</div>
     </div>
   </section>
 </main>

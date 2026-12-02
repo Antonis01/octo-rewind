@@ -72,9 +72,16 @@ const THEMES = {
 function buildSlides(story) {
   const songs = story.topSongs || [];
   const artists = story.topArtists || [];
-  // undefined keeps the song already playing, so a song Deezer has no preview of never stops the music.
-  const preview = (i) => (songs[i] && songs[i].preview) || undefined;
-  const anyPreview = (...order) => order.map(preview).find(Boolean);
+  const soundtrack = story.soundtrack || [];
+  // A slide's own song: the soundtrack's entry for this song or artist, when Deezer has it.
+  const songTrack = (song) => song && soundtrack.find((t) => t.artist === song.artist && t.title === song.title);
+  // The top artist's slide plays their most played song, unless that is the song of the year,
+  // which keeps its own slide: then their next one.
+  const artistTrack = (name) => {
+    const theirs = soundtrack.filter((t) => t.artist.toLowerCase() === name.toLowerCase());
+    const songOfYear = songTrack(songs[0]);
+    return theirs.find((t) => t !== songOfYear) || theirs[0];
+  };
   const slides = [];
 
   // 1. Intro
@@ -96,7 +103,6 @@ function buildSlides(story) {
   slides.push({
     theme: "minutes",
     duration: 7000,
-    audio: anyPreview(3, 2, 1, 0),
     render: () => [
       ...blobs([["#ffd23f", 300, 50, -12, -40, 40], ["#1a0b05", 90, 8, 78, 30, -30]]),
       rise(el("h3", {}, `This year you listened for`), 0.1),
@@ -152,7 +158,7 @@ function buildSlides(story) {
     slides.push({
       theme: "artist",
       duration: 9000,
-      audio: top.preview || preview(0),
+      track: artistTrack(top.name),
       render: () => [
         ...blobs([["#ff3d7f", 240, -25, 60, 40, -30], ["#ffd23f", 120, 75, 10, -20, 40]]),
         rise(el("h3", {}, "Your top artist was"), 0.1),
@@ -187,7 +193,7 @@ function buildSlides(story) {
     slides.push({
       theme: "song",
       duration: 10000,
-      audio: top.preview,
+      track: songTrack(top),
       render: () => [
         ...blobs([["#ffd23f", 200, 60, 70, -40, -20], ["#7b2ff7", 160, -10, -5, 30, 40]]),
         rise(el("h3", {}, "Your song of the year"), 0.1),
@@ -204,7 +210,7 @@ function buildSlides(story) {
     slides.push({
       theme: "songs",
       duration: 9000,
-      audio: preview(1),
+      track: songTrack(songs[1]),
       render: () => [
         ...blobs([["#2bd99f", 220, 55, -8, -20, 40]]),
         rise(el("h2", {}, "Your top songs"), 0.1),
@@ -223,7 +229,6 @@ function buildSlides(story) {
   slides.push({
     theme: "clock",
     duration: 8000,
-    audio: anyPreview(2, 3, 0),
     render: () => [
       ...blobs([["#ffd23f", 140, 70, 6, -20, 30]]),
       rise(el("h3", {}, "Your listening personality"), 0.1),
@@ -288,7 +293,6 @@ function buildSlides(story) {
   slides.push({
     theme: "discovery",
     duration: 7000,
-    audio: anyPreview(4, 3, 1),
     render: () => [
       ...blobs([["#ffffff44", 240, 50, 60, -30, -30]]),
       rise(el("h2", {}, "You kept exploring"), 0.1),
@@ -306,7 +310,7 @@ function buildSlides(story) {
   slides.push({
     theme: "summary",
     duration: Infinity,
-    audio: preview(0),
+    track: songTrack(songs[0]),
     render: () => [
       ...blobs([["#ff5a36", 200, 65, -8, -20, 30], ["#7b2ff7", 160, -20, 75, 30, -20]]),
       el("div", { class: "slide-inner summary", style: "display:flex;flex-direction:column;gap:12px" },
@@ -330,7 +334,33 @@ function buildSlides(story) {
     ],
   });
 
+  giveEachSlideASong(slides, soundtrack);
   return slides;
+}
+
+/** Every slide but the intro gets a song: its own when it has one, else the next of the year's
+ * top songs not heard yet, and never the song of the slide before it. */
+function giveEachSlideASong(slides, soundtrack) {
+  if (!soundtrack.length) return;
+  const used = new Set(slides.map((s) => s.track && s.track.preview).filter(Boolean));
+  let cursor = 0;
+  let before = null;
+  for (const slide of slides) {
+    if (slide.intro) continue;
+    if (!slide.track) {
+      let pick = soundtrack.find((t) => !used.has(t.preview) && t !== before);
+      if (!pick) {
+        // Every song was heard: go round again, still never twice in a row.
+        for (let k = 0; k < soundtrack.length && !pick; k++) {
+          const t = soundtrack[(cursor + k) % soundtrack.length];
+          if (t !== before) { pick = t; cursor = (cursor + k + 1) % soundtrack.length; }
+        }
+      }
+      slide.track = pick || null;
+    }
+    if (slide.track) used.add(slide.track.preview);
+    before = slide.track;
+  }
 }
 
 function emptySlides(story) {
@@ -358,8 +388,9 @@ function yearPicker(story) {
 const audio = {
   players: [$("audio"), $("audio2")],
   current: 0,
-  url: null,
+  track: null,
   muted: false,
+  blocked: false,
   fades: new Map(),
 
   fade(node, to, ms, then) {
@@ -374,101 +405,153 @@ const audio = {
     this.fades.set(node, id);
   },
 
-  play(url) {
-    if (url === undefined) return; // keep what plays
-    if (url === this.url) return;
-    this.url = url;
+  /** Crossfades to the track (null for silence); the same track keeps playing. */
+  play(track) {
+    showNowPlaying(track);
+    if (track === this.track && !this.blocked) return;
+    this.track = track;
     const old = this.players[this.current];
-    this.fade(old, 0, 700, () => old.pause());
-    if (!url || this.muted) return;
+    this.fade(old, 0, 600, () => old.pause());
+    if (!track || this.muted) return;
     this.current = 1 - this.current;
     const next = this.players[this.current];
-    next.src = url;
+    next.src = track.preview;
     next.loop = true;
     next.volume = 0;
-    next.play().then(() => this.fade(next, 0.85, 900)).catch(() => {});
+    next.play()
+      .then(() => { this.blocked = false; this.fade(next, 0.85, 800); })
+      .catch(() => { this.blocked = true; }); // no tap yet: the next one starts it
+  },
+
+  /** After a tap, swipe or key: starts music the browser refused to start on its own. */
+  unlock() {
+    if (this.blocked && this.track && !player.paused) {
+      const track = this.track;
+      this.track = null;
+      this.play(track);
+    }
   },
 
   toggle() {
     this.muted = !this.muted;
     $("mute").classList.toggle("off", this.muted);
-    const url = this.url;
-    this.url = null;
+    const track = this.track;
+    this.track = null;
     if (this.muted) {
       this.players.forEach((p) => this.fade(p, 0, 300, () => p.pause()));
+      showNowPlaying(track);
+      this.track = track;
     } else {
-      this.play(url);
+      this.play(track);
     }
   },
 
   pause(on) {
     const node = this.players[this.current];
-    if (!node.src || this.muted) return;
+    if (!node.src || this.muted || !this.track) return;
     if (on) node.pause(); else node.play().catch(() => {});
   },
 
   stop() {
-    this.url = null;
+    this.track = null;
+    showNowPlaying(null);
     this.players.forEach((p) => { p.pause(); p.removeAttribute("src"); });
   },
 };
 
-// ------------------------------------------------------------------ the player
+function showNowPlaying(track) {
+  const chip = $("np");
+  chip.hidden = !track;
+  if (!track) return;
+  $("np-text").textContent = `${track.title} · ${track.artist}`;
+  const disc = $("np-disc");
+  if (track.cover) disc.style.backgroundImage = `url("${track.cover}")`;
+  else disc.style.removeProperty("background-image");
+}
+
+// ------------------------------------------------------------------ the feed
 
 const player = {
   slides: [],
-  index: 0,
+  sections: [],
+  index: -1,
   elapsed: 0,
   paused: false,
+  started: false,
   last: 0,
   raf: 0,
+  observer: null,
 
   load(slides) {
     this.slides = slides;
-    const bars = $("bars");
-    bars.replaceChildren(...slides.map(() => el("i", {}, el("b"))));
-    bars.hidden = slides.length < 2;
-    this.go(0);
+    this.index = -1;
+    this.started = false;
+    const feed = $("feed");
+    this.sections = slides.map((slide, i) => {
+      const [bg, ink] = THEMES[slide.theme] || THEMES.intro;
+      return el("section", { class: "slide", "data-i": i, style: `background:${bg};color:${ink}` },
+        ...slide.render().filter(Boolean));
+    });
+    feed.replaceChildren(...this.sections);
+    feed.scrollTop = 0;
+    const rail = $("rail");
+    rail.replaceChildren(...slides.map(() => el("i", {}, el("b"))));
+    rail.hidden = slides.length < 2;
+
+    if (this.observer) this.observer.disconnect();
+    this.observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.6) this.activate(Number(entry.target.dataset.i));
+      }
+    }, { root: feed, threshold: [0.6] });
+    this.sections.forEach((section) => this.observer.observe(section));
+    this.activate(0);
+
     cancelAnimationFrame(this.raf);
     this.last = performance.now();
     this.raf = requestAnimationFrame((t) => this.tick(t));
   },
 
-  start() {
-    $("hint").style.opacity = "1";
-    setTimeout(() => ($("hint").style.opacity = "0"), 4000);
-    this.go(1);
-  },
-
-  go(i) {
-    if (i < 0 || i >= this.slides.length) return;
+  /** The slide now on screen: its entrance plays again, its song starts and its clock resets. */
+  activate(i) {
+    if (i === this.index || !this.sections[i]) return;
+    const before = this.sections[this.index];
+    if (before) before.classList.remove("active");
     this.index = i;
     this.elapsed = 0;
     this.setPaused(false);
+    const section = this.sections[i];
+    void section.offsetWidth; // restart the entrance animations
+    section.classList.add("active");
+    countUp(section);
+    [...$("rail").children].forEach((bar, n) => { bar.firstChild.style.height = n < i ? "100%" : "0%"; });
     const slide = this.slides[i];
-    const [bg, ink] = THEMES[slide.theme] || THEMES.intro;
-    const stage = $("stage");
-    stage.style.background = bg;
-    stage.style.color = ink;
-    const box = $("slide");
-    box.replaceChildren(...slide.render().filter(Boolean));
-    countUp(box);
-    [...$("bars").children].forEach((bar, n) => {
-      bar.firstChild.style.width = n < i ? "100%" : "0%";
-    });
-    if (slide.intro) audio.play(null); else audio.play(slide.audio);
+    if (!slide.intro) this.started = true;
+    audio.play(this.started && !slide.intro ? slide.track || null : null);
+  },
+
+  /** Scrolls to slide i; the feed's observer activates it once it is on screen. */
+  go(i) {
+    if (i < 0 || i >= this.slides.length) return;
+    const feed = $("feed");
+    feed.scrollTo({ top: i * feed.clientHeight, behavior: Math.abs(i - this.index) > 1 ? "instant" : "smooth" });
+  },
+
+  start() {
+    this.started = true;
+    audio.unlock();
+    const hint = $("hint");
+    hint.style.opacity = "1";
+    setTimeout(() => (hint.style.opacity = "0"), 4500);
+    this.go(1);
   },
 
   next() {
-    const slide = this.slides[this.index];
-    if (slide.intro) return this.start();
-    if (this.index < this.slides.length - 1) this.go(this.index + 1);
+    if (this.slides[this.index] && this.slides[this.index].intro) return this.start();
+    this.go(this.index + 1);
   },
 
-  prev() {
-    if (this.index > 1) this.go(this.index - 1);
-    else if (this.index === 1) this.go(1);
-  },
+  prev() { this.go(this.index - 1); },
 
   setPaused(on) {
     this.paused = on;
@@ -480,14 +563,18 @@ const player = {
     const dt = now - this.last;
     this.last = now;
     const slide = this.slides[this.index];
-    if (slide && !this.paused && Number.isFinite(slide.duration)) {
-      this.elapsed += dt;
-      const bar = $("bars").children[this.index];
-      if (bar) bar.firstChild.style.width = `${Math.min(100, (100 * this.elapsed) / slide.duration)}%`;
-      if (this.elapsed >= slide.duration) this.next();
-    } else if (slide && !Number.isFinite(slide.duration) && !slide.intro) {
-      const bar = $("bars").children[this.index];
-      if (bar) bar.firstChild.style.width = "100%";
+    const bar = $("rail").children[this.index];
+    if (slide && bar) {
+      if (Number.isFinite(slide.duration)) {
+        if (!this.paused && this.started) this.elapsed += dt;
+        bar.firstChild.style.height = `${Math.min(100, (100 * this.elapsed) / slide.duration)}%`;
+        if (this.elapsed >= slide.duration) {
+          this.elapsed = -Infinity; // once: the observer resets it on arrival
+          this.go(this.index + 1);
+        }
+      } else if (!slide.intro) {
+        bar.firstChild.style.height = "100%";
+      }
     }
     this.raf = requestAnimationFrame((t) => this.tick(t));
   },
@@ -496,51 +583,52 @@ const player = {
 function countUp(root) {
   root.querySelectorAll("[data-count]").forEach((node) => {
     const target = Number(node.dataset.count) || 0;
-    const delay = 350;
+    node.textContent = "0";
+    const start = performance.now() + 350;
     const ms = 1500;
-    const start = performance.now() + delay;
     const step = (now) => {
+      if (!node.isConnected || !root.classList.contains("active")) return;
       if (player.paused) return requestAnimationFrame(step);
       const t = Math.max(0, Math.min(1, (now - start) / ms));
-      const eased = 1 - Math.pow(1 - t, 3);
-      node.textContent = fmt(Math.round(target * eased));
-      if (t < 1 && node.isConnected) requestAnimationFrame(step);
+      node.textContent = fmt(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   });
 }
 
-// taps, holds and keys
+// taps, swipes, wheels and keys
 (function controls() {
   const stage = $("stage");
-  let holdTimer = 0;
-  let held = false;
-  let downX = 0;
+  let down = null;
   const interactive = (e) => e.target.closest("button, select, a, input, .actions");
 
+  // A tap (not a swipe) pauses or plays; on the first slide it starts the year.
   stage.addEventListener("pointerdown", (e) => {
     if (interactive(e)) return;
-    downX = e.clientX;
-    held = false;
-    clearTimeout(holdTimer);
-    holdTimer = setTimeout(() => { held = true; player.setPaused(true); }, 230);
+    down = { x: e.clientX, y: e.clientY, t: performance.now() };
   });
-  const release = (e) => {
-    clearTimeout(holdTimer);
-    if (interactive(e)) return;
-    if (held) { held = false; player.setPaused(false); return; }
-    if (e.type !== "pointerup") return;
-    const box = stage.getBoundingClientRect();
-    if (downX - box.left < box.width * 0.3) player.prev(); else player.next();
-  };
-  stage.addEventListener("pointerup", release);
-  stage.addEventListener("pointercancel", release);
+  stage.addEventListener("pointerup", (e) => {
+    audio.unlock();
+    if (!down || interactive(e)) return;
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+    const quick = performance.now() - down.t < 400;
+    down = null;
+    if (moved > 10 || !quick) return;
+    const slide = player.slides[player.index];
+    if (slide && slide.intro) player.start();
+    else player.setPaused(!player.paused);
+  });
+  stage.addEventListener("pointercancel", () => { down = null; });
+  // A swipe is a tap to the browser's autoplay rule only at its end.
+  stage.addEventListener("touchend", () => audio.unlock(), { passive: true });
   stage.addEventListener("contextmenu", (e) => e.preventDefault());
 
   document.addEventListener("keydown", (e) => {
     if ($("player").hidden || e.target.matches("input, select")) return;
-    if (e.key === "ArrowRight") player.next();
-    else if (e.key === "ArrowLeft") player.prev();
+    audio.unlock();
+    if (["ArrowDown", "PageDown", "ArrowRight", "j"].includes(e.key)) { e.preventDefault(); player.next(); }
+    else if (["ArrowUp", "PageUp", "ArrowLeft", "k"].includes(e.key)) { e.preventDefault(); player.prev(); }
     else if (e.key === " ") { e.preventDefault(); player.setPaused(!player.paused); }
     else if (e.key.toLowerCase() === "m") audio.toggle();
   });
