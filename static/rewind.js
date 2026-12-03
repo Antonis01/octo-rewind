@@ -86,8 +86,63 @@ const THEMES = {
   twin:      ["#3a0ca3", "#fbfaf7"],
   machine:   ["#0f172a", "#fbfaf7"],
   receipt:   ["#d9d2c3", "#111111"],
+  guess:     ["#00e5ff", "#04161a"],
+  found:     ["#ffb4a2", "#2a0a05"],
+  album:     ["#264653", "#fbfaf7"],
+  night:     ["#050816", "#fbfaf7"],
+  repeat:    ["#9b5de5", "#fbfaf7"],
+  hearts:    ["#ff4d6d", "#fbfaf7"],
   empty:     ["#1b1b3a", "#fbfaf7"],
 };
+
+const shuffled = (items) => {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
+
+/** A slide that asks you to guess before the answer's own slide. It waits for a tap on one of
+ * the choices, says whether it was right, then moves on to the answer. Its music never gives
+ * the answer away: no song by (or of) any choice plays on it. */
+function guessSlide({ question, choices, answer, label, sub, avoid }) {
+  const slide = {
+    theme: "guess",
+    duration: Infinity,
+    avoid,
+    render: () => {
+      const verdict = el("p", { class: "verdict", "aria-live": "polite" });
+      const buttons = shuffled(choices).map((choice) =>
+        el("button", {
+          class: "choice",
+          onclick: (e) => {
+            if (slide.answered) return;
+            slide.answered = true;
+            const right = choice === answer;
+            for (const b of buttons) {
+              b.disabled = true;
+              b.classList.add(b === e.currentTarget ? (right ? "right" : "wrong") : b.dataset.answer ? "right" : "dim");
+            }
+            verdict.textContent = right ? "You know yourself." : `Not quite. It was ${label(answer)}.`;
+            // Answered, it becomes a short timed slide: the reveal shows, then the answer's slide.
+            slide.duration = 2200;
+            if (player.slides[player.index] === slide) player.elapsed = 0;
+          },
+          "data-answer": choice === answer ? "1" : null,
+        }, el("b", {}, label(choice)), sub ? el("span", {}, sub(choice)) : null));
+      return [
+        ...blobs([["#ffffff55", 200, 60, -8, -30, 30], ["#7b2ff7", 120, -12, 78, 30, -20]]),
+        rise(el("div", { class: "kicker" }, "Guess first"), 0.1),
+        rise(el("h2", {}, question), 0.25),
+        el("div", { class: "choices" }, buttons.map((b, i) => rise(b, 0.5 + i * 0.12))),
+        verdict,
+      ];
+    },
+  };
+  return slide;
+}
 
 function buildSlides(story) {
   const songs = story.topSongs || [];
@@ -205,6 +260,18 @@ function buildSlides(story) {
     });
   }
 
+  // Guess your top artist
+  if (artists.length >= 3) {
+    const names = artists.slice(0, 3).map((a) => a.name.toLowerCase());
+    slides.push(guessSlide({
+      question: "Who was your top artist?",
+      choices: artists.slice(0, 3),
+      answer: artists[0],
+      label: (a) => a.name,
+      avoid: (t) => names.includes(t.artist.toLowerCase()),
+    }));
+  }
+
   // 5. Top artist
   if (artists.length) {
     const top = artists[0];
@@ -240,6 +307,40 @@ function buildSlides(story) {
           ), 0.4 + i * 0.25))),
       ],
     });
+  }
+
+  // Discovery of the year: the artist new to you this year who went furthest
+  if (story.discovery) {
+    const d = story.discovery;
+    slides.push({
+      theme: "found",
+      duration: 8000,
+      track: songTrack(d.song),
+      render: () => [
+        ...blobs([["#ff5a36", 200, 62, -6, -30, 40], ["#ffd23f", 120, -14, 72, 30, -30]]),
+        rise(el("h3", {}, "Your discovery of the year"), 0.1),
+        pop(art(d.picture, "art round", d.name), 0.4),
+        rise(el("div", { class: "huge", style: "text-align:center" }, d.name), 1.0),
+        rise(el("p", { style: "text-align:center" },
+          `You met on ${dayName(d.first)} and played them ${plural(d.plays, "time", "times")} since.`), 1.4),
+        d.place <= 5
+          ? rise(el("p", { style: "text-align:center;font-weight:800" }, `New this year, and already #${d.place} on your list.`), 1.8)
+          : null,
+      ],
+    });
+  }
+
+  // Guess your song of the year
+  if (songs.length >= 3) {
+    const keys = songs.slice(0, 3).map((s) => `${s.artist}\u0000${s.title}`.toLowerCase());
+    slides.push(guessSlide({
+      question: "Which was your song of the year?",
+      choices: songs.slice(0, 3),
+      answer: songs[0],
+      label: (s) => s.title,
+      sub: (s) => s.artist,
+      avoid: (t) => keys.includes(`${t.artist}\u0000${t.title}`.toLowerCase()),
+    }));
   }
 
   // 7. Top song
@@ -301,6 +402,25 @@ function buildSlides(story) {
     });
   }
 
+  // Top album
+  const album = (story.topAlbums || [])[0];
+  if (album && album.plays >= 5) {
+    slides.push({
+      theme: "album",
+      duration: 8000,
+      track: songTrack(album.song),
+      render: () => [
+        ...blobs([["#e9c46a", 220, 58, 64, -30, -30], ["#2a9d8f", 140, -14, -4, 30, 40]]),
+        rise(el("h3", {}, "Your album of the year"), 0.1),
+        pop(art(album.cover, "art", album.album), 0.4),
+        rise(el("div", { class: "huge", style: "font-size:clamp(2rem,10vmin,3.6rem)" }, album.album), 1.0),
+        rise(el("p", {}, album.artist), 1.2),
+        rise(el("p", { style: "font-weight:800" },
+          `${plural(album.plays, "play", "plays")} across ${plural(album.songs, "song", "songs")}, ${plural(album.minutes, "minute", "minutes")} in all.`), 1.6),
+      ],
+    });
+  }
+
   // 9. The clock
   const maxHour = Math.max(...story.hours, 1);
   slides.push({
@@ -318,6 +438,24 @@ function buildSlides(story) {
       ), 0.9),
     ],
   });
+
+  // Late-night song: the most played between midnight and 4 a.m.
+  if (story.lateNight) {
+    const n = story.lateNight;
+    slides.push({
+      theme: "night",
+      duration: 8000,
+      track: songTrack(n),
+      render: () => [
+        ...stars(),
+        rise(el("h3", {}, "When everyone else was asleep"), 0.1),
+        rise(el("p", {}, "Your late-night song, between midnight and 4 a.m.:"), 0.35),
+        pop(art(n.cover, "art", n.title), 0.6),
+        rise(el("div", { class: "huge", style: "color:#ffd23f;font-size:clamp(2rem,10vmin,3.6rem)" }, n.title), 1.1),
+        rise(el("p", {}, `${n.artist} · ${plural(n.plays, "time", "times")} after midnight`), 1.4),
+      ],
+    });
+  }
 
   // Sound status
   if (story.soundStatus) {
@@ -368,6 +506,25 @@ function buildSlides(story) {
     ],
   });
 
+  // On repeat: the most one song played in a day
+  if (story.onRepeat) {
+    const r = story.onRepeat;
+    slides.push({
+      theme: "repeat",
+      duration: 8000,
+      track: songTrack(r),
+      render: () => [
+        el("div", { class: "ring", style: "width:380px;height:380px;left:-30%;top:52%;border-color:#ffd23f" }),
+        rise(el("h3", {}, `On ${dayName(r.date)}, one song wouldn't let go`), 0.1),
+        pop(el("div", { class: "big", "data-count": r.times }, "0"), 0.4),
+        rise(el("h2", {}, "times in one day"), 0.8),
+        rise(el("div", { class: "stat", style: "margin-top:10px;display:flex;gap:12px;align-items:center" },
+          art(r.cover, "twin-art", ""),
+          el("div", { style: "min-width:0" }, el("b", { style: "font-size:1.3rem" }, r.title), el("span", {}, r.artist))), 1.2),
+      ],
+    });
+  }
+
   // 12. First song
   slides.push({
     theme: "first",
@@ -398,6 +555,29 @@ function buildSlides(story) {
       story.topApp ? rise(el("p", {}, `Mostly played on ${story.topApp}.`), 1.4) : null,
     ],
   });
+
+  // Hearts: the first of the year, and the hearted song played most
+  if (story.hearts) {
+    const h = story.hearts;
+    const same = h.first.artist === h.favourite.artist && h.first.title === h.favourite.title;
+    slides.push({
+      theme: "hearts",
+      duration: 8000,
+      track: songTrack(h.favourite),
+      render: () => [
+        ...blobs([["#ffd23f", 160, 66, -4, -20, 30], ["#7b2ff7", 140, -16, 74, 30, -20]]),
+        rise(el("h3", {}, `Your first heart of the year, on ${dayName(h.first.at)}`), 0.1),
+        pop(el("div", { class: "huge" }, "♥ ", h.first.title), 0.4),
+        rise(el("p", {}, h.first.artist), 0.8),
+        rise(el("div", { class: "stat", style: "margin-top:12px;display:flex;gap:12px;align-items:center" },
+          art(h.favourite.cover, "twin-art", ""),
+          el("div", { style: "min-width:0" },
+            el("span", {}, same ? "And it stayed your favourite:" : "The hearted song you played most:"),
+            el("b", { style: "font-size:1.3rem;margin-top:4px" }, h.favourite.title),
+            el("span", {}, `${h.favourite.artist} · ${plural(h.favourite.plays, "play", "plays")}`))), 1.2),
+      ],
+    });
+  }
 
   // Audio twin, on this server
   if (story.twin) {
@@ -487,6 +667,8 @@ function buildSlides(story) {
   slides.push({
     theme: "summary",
     duration: Infinity,
+    // The picture to share is made as the slide shows, so Share opens the menu at once.
+    onShow: () => { summaryFile(story).catch(() => {}); },
     track: songTrack(songs[0]),
     render: () => [
       ...blobs([["#ff5a36", 200, 65, -8, -20, 30], ["#7b2ff7", 160, -20, 75, 30, -20]]),
@@ -501,10 +683,13 @@ function buildSlides(story) {
           el("div", {}, el("div", { class: "kicker" }, "Minutes"), el("div", { class: "huge", style: "font-size:2rem" }, fmt(story.minutes))),
           el("div", {}, el("div", { class: "kicker" }, "Top genre"), el("div", { class: "huge", style: "font-size:1.6rem" }, (story.topGenres[0] || {}).name || "—")),
         ), 0.7),
-        rise(el("p", { style: "font-size:.85rem;opacity:.7" }, "Take a screenshot to share it. ",
+        rise(el("p", { style: "font-size:.85rem;opacity:.7" }, sharesPictures() ? "Share it as a picture. " : "Save it as an image to share it. ",
           el("a", { href: SOURCE_URL, target: "_blank", rel: "noopener", style: "color:inherit" }, "Source code"), " · AGPL-3.0"), 0.9),
         rise(el("div", { class: "actions" },
-          el("button", { onclick: () => player.go(1) }, "↺ Watch again"),
+          sharesPictures()
+            ? el("button", { "data-label": "↗ Share", onclick: (e) => saveImage(story, e.currentTarget) }, "↗ Share")
+            : el("button", { "data-label": "⤓ Save image", onclick: (e) => saveImage(story, e.currentTarget) }, "⤓ Save image"),
+          el("button", { class: "ghost", onclick: () => player.go(1) }, "↺ Watch again"),
           story.years && story.years.length > 1 ? yearPicker(story) : null,
           el("button", { class: "ghost", onclick: signOut }, "Sign out"),
         ), 1.0),
@@ -526,18 +711,198 @@ function giveEachSlideASong(slides, soundtrack) {
   for (const slide of slides) {
     if (slide.intro) continue;
     if (!slide.track) {
-      let pick = soundtrack.find((t) => !used.has(t.preview) && t !== before);
+      // A guess slide's music never gives its answer away.
+      const fits = (t) => t !== before && !(slide.avoid && slide.avoid(t));
+      let pick = soundtrack.find((t) => !used.has(t.preview) && fits(t));
       if (!pick) {
         // Every song was heard: go round again, still never twice in a row.
         for (let k = 0; k < soundtrack.length && !pick; k++) {
           const t = soundtrack[(cursor + k) % soundtrack.length];
-          if (t !== before) { pick = t; cursor = (cursor + k + 1) % soundtrack.length; }
+          if (fits(t)) { pick = t; cursor = (cursor + k + 1) % soundtrack.length; }
         }
       }
       slide.track = pick || null;
     }
     if (slide.track) used.add(slide.track.preview);
     before = slide.track;
+  }
+}
+
+/** Small twinkling stars, for the late-night slide. */
+function stars() {
+  return Array.from({ length: 18 }, (_, i) =>
+    el("i", {
+      class: "star",
+      style: `left:${(i * 37) % 100}%;top:${(i * 53) % 70}%;animation-delay:-${(i * 0.7) % 3}s;transform:scale(${0.6 + ((i * 7) % 5) / 5})`,
+    }));
+}
+
+// ------------------------------------------------------------------ the shareable image
+
+/** Draws the summary as a 1080 × 1920 picture, the size of a story post. */
+async function summaryImage(story, withCover) {
+  const W = 1080, H = 1920, P = 90;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext("2d");
+  const DISPLAY = '"Archivo Black", "Arial Black", "Helvetica Neue", Arial, sans-serif';
+  const TEXT = 'Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
+  const songs = story.topSongs || [];
+  const artists = story.topArtists || [];
+
+  c.fillStyle = "#15151f";
+  c.fillRect(0, 0, W, H);
+  for (const [x, y, r, color] of [[880, 120, 260, "#ff5a36"], [80, 1700, 300, "#7b2ff7"], [1000, 1250, 120, "#ffd23f"]]) {
+    c.globalAlpha = 0.85;
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+  c.textBaseline = "alphabetic";
+
+  /** Text cut short with an ellipsis to fit the width. */
+  const fit = (text, max) => {
+    text = String(text);
+    if (c.measureText(text).width <= max) return text;
+    while (text.length > 1 && c.measureText(text + "…").width > max) text = text.slice(0, -1);
+    return text.trimEnd() + "…";
+  };
+  const write = (text, x, y, font, color, max = W - 2 * P) => {
+    c.font = font;
+    c.fillStyle = color;
+    c.fillText(fit(text, max), x, y);
+  };
+  const label = (text, x, y, max = (W - 2 * P) / 2 - 20) => {
+    c.font = `800 30px ${TEXT}`;
+    c.fillStyle = "rgba(251,250,247,.7)";
+    if ("letterSpacing" in c) c.letterSpacing = "5px";
+    c.fillText(fit(text.toUpperCase(), max), x, y);
+    if ("letterSpacing" in c) c.letterSpacing = "0px";
+  };
+
+  label(`${story.name}'s ${story.year} · Octo Rewind`, P, 170, W - 2 * P);
+
+  // The song of the year's cover, when Deezer lets it be drawn.
+  const coverUrl = withCover && songs[0] && songs[0].cover;
+  const cover = coverUrl ? await loadImage(coverUrl) : null;
+  const size = 560, cx = (W - size) / 2, cy = 230;
+  if (cover) {
+    c.save();
+    c.shadowColor = "rgba(0,0,0,.5)";
+    c.shadowBlur = 60;
+    c.shadowOffsetY = 24;
+    c.beginPath();
+    c.roundRect ? c.roundRect(cx, cy, size, size, 28) : c.rect(cx, cy, size, size);
+    c.fillStyle = "#000";
+    c.fill();
+    c.clip();
+    c.drawImage(cover, cx, cy, size, size);
+    c.restore();
+  } else if (songs[0]) {
+    write(songs[0].title, P, 520, `900 96px ${DISPLAY}`, "#fbfaf7");
+    write(songs[0].artist, P, 600, `600 44px ${TEXT}`, "rgba(251,250,247,.8)");
+  }
+
+  const col = (W - 2 * P) / 2 + 10, colW = (W - 2 * P) / 2 - 20;
+  label("Top artists", P, 905);
+  label("Top songs", P + col, 905);
+  for (let i = 0; i < 5; i++) {
+    const y = 975 + i * 66;
+    if (artists[i]) write(`${i + 1}  ${artists[i].name}`, P, y, `700 42px ${TEXT}`, "#fbfaf7", colW);
+    if (songs[i]) write(`${i + 1}  ${songs[i].title}`, P + col, y, `700 42px ${TEXT}`, "#fbfaf7", colW);
+  }
+
+  label("Minutes", P, 1370);
+  label("Top genre", P + col, 1370);
+  write(fmt(story.minutes), P, 1475, `900 100px ${DISPLAY}`, "#fbfaf7", colW);
+  write(((story.topGenres || [])[0] || {}).name || "—", P + col, 1465, `900 70px ${DISPLAY}`, "#fbfaf7", colW);
+
+  label("Personality", P, 1590);
+  label("Sound status", P + col, 1590);
+  write(story.persona ? story.persona.name : "—", P, 1660, `900 50px ${DISPLAY}`, "#ffd23f", colW);
+  write(story.soundStatus ? story.soundStatus.name : "—", P + col, 1660, `900 50px ${DISPLAY}`, "#ffd23f", colW);
+
+  write("OCTO REWIND", P, H - 90, `900 34px ${DISPLAY}`, "rgba(251,250,247,.55)");
+
+  return new Promise((resolve, reject) => {
+    try { canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no image"))), "image/png"); }
+    catch (error) { reject(error); } // a cover drawn without Deezer's leave: drawn again without it
+  });
+}
+
+/** A Deezer cover, through this server, so it can be drawn into the picture. (Loaded from Deezer
+ * with leave to draw it, the browser would tell Deezer this page's address.) */
+function loadImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = `/api/cover?u=${encodeURIComponent(src)}`;
+  });
+}
+
+/** Whether this is a phone or tablet that shares pictures through its own share menu (Android's
+ * or iOS's); a computer saves the picture instead. */
+function sharesPictures() {
+  if (!window.matchMedia("(hover: none) and (pointer: coarse)").matches || !navigator.canShare) return false;
+  try { return navigator.canShare({ files: [new File([""], "rewind.png", { type: "image/png" })] }); } catch { return false; }
+}
+
+// The summary picture, made once per story as the summary slide shows, so a tap on Share opens
+// the share menu at once: an iPhone opens it only straight after the tap, not after a wait.
+const pictures = new WeakMap();
+function summaryFile(story) {
+  if (!pictures.has(story)) {
+    const made = summaryImage(story, true)
+      .catch(() => summaryImage(story, false))
+      .then((blob) => { made.file = new File([blob], `octo-rewind-${story.year}.png`, { type: "image/png" }); return made.file; });
+    made.catch(() => pictures.delete(story)); // tried again on the next tap
+    pictures.set(story, made);
+  }
+  return pictures.get(story);
+}
+
+/** Hands the summary picture over: the phone's share menu (so it can go straight to a story,
+ * a chat or the photos), or on a computer, a download. */
+async function saveImage(story, button) {
+  const before = button.dataset.label || button.textContent;
+  button.textContent = before;
+  const share = sharesPictures();
+  const made = summaryFile(story);
+  const waited = !made.file;
+  button.disabled = true;
+  if (waited) button.textContent = "Making it…";
+  try {
+    const file = await made;
+    if (share) {
+      try {
+        await navigator.share({ files: [file], title: `My ${story.year} in music` });
+      } catch (error) {
+        // Too long after the tap for the phone to open its menu: the picture is ready now.
+        if (error && error.name === "NotAllowedError") button.textContent = "Tap again to share";
+        else if (!error || error.name !== "AbortError") throw error; // AbortError: closed the menu
+      }
+      return;
+    }
+    const blob = file;
+    const name = file.name;
+    const url = URL.createObjectURL(blob);
+    const link = el("a", { href: url, download: name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (error) {
+    console.error(error);
+    button.textContent = share ? "Couldn't share it" : "Couldn't make it";
+    setTimeout(() => { button.textContent = before; }, 2500);
+    return;
+  } finally {
+    button.disabled = false;
+    if (button.textContent === "Making it…") button.textContent = before;
   }
 }
 
@@ -817,6 +1182,7 @@ const player = {
     [...$("rail").children].forEach((bar, n) => { bar.firstChild.style.height = n < i ? "100%" : "0%"; });
     const slide = this.slides[i];
     if (!slide.intro) this.started = true;
+    if (slide.onShow) slide.onShow();
     const track = this.started && !slide.intro ? slide.track || null : null;
     // The slide's clock starts with its song, so the song is heard from the slide's start.
     this.waitingForSong = !!track && !audio.muted;

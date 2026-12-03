@@ -44,30 +44,39 @@ The slides, in order. A slide whose data is missing is skipped.
 | **Listening age** | The age your year "sounds like", from the release years of the songs you played most, and the change since last year |
 | **Rank** | Where you rank by minutes among the people on your server, with no names |
 | **Genres** | Your top 5 genres and their share |
+| **Guess your top artist** | Pick your #1 from your top 3 before it's revealed |
 | **Top artist** | Your #1 artist with their photo, playing one of their most played songs |
 | **Top artists** | Your top 5 artists |
+| **Discovery of the year** | The artist you first played this year who you played most, and when you met. Needs at least 50 plays from before the year, so a first year on record has none |
+| **Guess your song of the year** | Pick your #1 song from your top 3 before it's revealed |
 | **Song of the year** | Your #1 song with its cover, playing it |
 | **Top song journey** | Your #1 song month by month: when you first played it and when it peaked |
 | **Top songs** | Your top 5 songs |
+| **Album of the year** | Your most played album (at least 5 plays), its plays, songs and minutes, playing its most played song |
 | **Listening personality** | Early Bird, Daytime Drifter, Evening Unwinder or Night Owl, with a 24-hour chart |
+| **Late-night song** | The song you played most between midnight and 4 a.m. (at least 3 times) |
 | **Sound status** | One of six: Replay Royalty, The Wanderer, Trailblazer, Heart Collector, Superfan, Genre Hopper |
 | **Biggest month** | Minutes per month, and your favourite weekday |
 | **Streak** | Your longest run of days in a row with music, and your biggest day |
+| **On repeat** | The most times you played one song in a single day (at least 3) |
 | **First song** | The first song you played that year |
 | **Exploring** | Different artists and songs, songs found online through Octo, and songs you hearted |
+| **Hearts** | Your first heart of the year, and the hearted song you played most |
 | **Audio twin** | The person on your server whose taste is closest to yours, the artists you share, and a song of theirs you haven't heard (it plays) |
 | **Listening place** | A real-world place that fits your top genre and the time of day you listen most |
 | **Time machine** | Your top artist and song from earlier years still on record |
 | **Listening receipt** | A printed-style receipt with each month's top song and minutes |
-| **Summary** | A card with everything in one place, made to screenshot |
+| **Summary** | A card with everything in one place. On a phone, **Share** opens the phone's own share menu (Android's or iOS's) with a 1080 × 1920 picture for a story post, a chat or the photos. On a computer, **Save image** downloads it |
 
 **Controls**
 - **Swiping:** swipe up for the next slide and down to go back. On a computer, use the mouse wheel or the arrow keys.
 - **Playback:** slides move on by themselves. Tap or press Space to pause; press M to mute.
+- **Guess slides** wait for your answer (or a swipe), show whether you were right, then move on. Their music is never by, or one of, the choices.
 
 **Music**
 - Each slide plays the song it shows: the song of the year on its slides, and a shown artist's own most played song on theirs.
-- Every other slide plays the next of your top songs, so the music changes on every slide.
+- The new slides do the same: the album slide plays the album's most played song, and the discovery, hearts, on repeat and late-night slides play the song they show.
+- Every other slide plays the next of your top songs, so the music changes on every slide. On a guess slide, that song is never one of the choices or by one of them.
 - The song playing is shown at the bottom of the screen.
 
 ## On your phone
@@ -200,6 +209,31 @@ server is found by cosine similarity. The slide shows their name, the match perc
 the artists you share, and their most played song that you never played. Only people with
 at least 20 plays that year are compared.
 
+**Album of the year.** Plays are grouped by album name and artist, ranked by plays with
+minutes as the tie-breaker. The slide shows only when the top album has at least 5 plays.
+
+**Discovery of the year.** Rewind looks through everything on record for you, not just this
+year, to find when you first played each artist. Your discovery is the artist you played most
+this year whose first play falls in this year. It needs at least 50 plays from before the
+year, because in your first year on record every artist would count as new.
+
+**On repeat** is the most times one song was played on a single calendar day (in the
+configured time zone), shown when it's at least 3. **Late-night song** is the song played
+most between midnight and 4 a.m., shown when it's at least 3 times.
+
+**Hearts.** Your first heart of the year is the earliest play of the year that was hearted.
+The favourite is the hearted song you played most.
+
+**Guess first.** Your top 3 artists, then your top 3 songs, are shown in random order before
+the answer. Nothing is sent anywhere when you answer, and nothing is kept.
+
+**Share and Save image.** The summary picture is drawn in your browser as the summary slide
+shows, so it's ready before you tap. That matters on an iPhone, which opens the share menu
+only right after a tap. If it isn't ready in time, the button says "Tap again to share". The
+song of the year's cover is fetched for the picture through Rewind's server (see
+[What leaves your server](#privacy-and-security)). When it can't be fetched, the picture shows
+the song's title instead. Phones whose browser can't share files get **Save image** instead.
+
 **Listening place.** Your top genre picks one of 13 places (for example "A warehouse rave in
 Berlin" for electronic music, or "A taverna in Plaka, Athens" for laïkó). The hour you
 listen most picks the time of day.
@@ -225,6 +259,9 @@ listen most picks the time of day.
   up, with their covers and release years. That is listening data, so it stays on your server.
 - **In the browser:** the session cookie, and only on the device that turned it on, the switch
   for the size readout (a `localStorage` entry).
+- **The summary picture** is made in the browser's memory when the summary slide shows, and
+  leaves the device only when you tap **Share** or **Save image**. Rewind doesn't keep it. It
+  shows your display name and your year, so whoever you share it with sees those.
 
 **Who sees what**
 
@@ -239,9 +276,15 @@ listen most picks the time of day.
 **What leaves your server**
 
 - **To Octo:** the sign-in check.
-- **To Deezer (`api.deezer.com`), from the server:** the artist and title of each person's
-  most played songs and artists, to find covers, previews and release years. These requests
+- **To Deezer (`api.deezer.com`), from the server:** the artist and title of the songs and
+  artists the slides show, to find covers, previews and release years. These are each
+  person's most played songs and artists, their top album, their discovery of the year, and
+  their first heart, most played hearted, on repeat and late-night songs. These requests
   come from your server and carry no usernames.
+- **To Deezer's image server, from the server:** when someone reaches the summary slide, the
+  cover of their song of the year, fetched once more for the picture. Fetching it through
+  the server stops the browser from telling Deezer the page's address. Only signed-in people
+  can ask for it, only Deezer image addresses are accepted, and redirects aren't followed.
 - **To Deezer, from each viewer's browser:** the covers and previews themselves, so Deezer
   sees the viewer's IP address and which files they loaded. The page's address is never
   sent along (`Referrer-Policy: no-referrer`). With `DEEZER=false`, nothing goes to Deezer.
@@ -265,7 +308,8 @@ listen most picks the time of day.
   connect to its own server, and load images and audio from itself and Deezer.
   `frame-ancestors 'none'` and `X-Frame-Options` stop other sites from framing it.
 - **No HTML from data:** song, artist and user names are always shown as text, never as
-  HTML, so a strangely named song can't run code.
+  HTML, so a strangely named song can't run code. The saved picture draws them as text on a
+  canvas.
 
 **The container**
 

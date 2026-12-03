@@ -180,6 +180,30 @@ button, input { font: inherit; }
 .stat b { display: block; font-family: var(--display); font-size: 2rem; line-height: 1; }
 .stat span { font-size: 0.85rem; opacity: 0.8; }
 
+/* guess first */
+.choices { display: grid; gap: 10px; margin-top: 6px; }
+.choice {
+  display: grid; gap: 2px; text-align: left; padding: 14px 18px; border-radius: 16px; cursor: pointer;
+  border: 2px solid currentColor; background: rgba(255, 255, 255, 0.35); color: inherit;
+  transition: background 0.25s, color 0.25s, opacity 0.25s, transform 0.25s;
+}
+.choice b { font-size: 1.15rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice span { font-size: 0.85rem; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice:disabled { cursor: default; }
+/* (Not opacity or transform on the button itself: its entrance animation holds those.) */
+.choice.right { background: #04161a; color: #2bd99f; border-color: #2bd99f; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+.choice.wrong { background: #ff3d7f; color: #fbfaf7; border-color: #ff3d7f; }
+.choice.dim { border-color: rgba(4, 22, 26, 0.3); background: transparent; }
+.choice.dim > * { opacity: 0.4; }
+.verdict { min-height: 1.4em; font-weight: 800; }
+
+/* the late-night sky */
+.star {
+  position: absolute; z-index: 0; width: 4px; height: 4px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 6px #fff; animation: twinkle 3s ease-in-out infinite alternate;
+}
+@keyframes twinkle { from { opacity: 0.15; } to { opacity: 0.9; } }
+
 .twin-art { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: none; background: rgba(255, 255, 255, 0.15); }
 
 /* the listening receipt */
@@ -220,7 +244,8 @@ select.year option { color: #111; }
 @media (prefers-reduced-motion: reduce) {
   .active .rise, .active .pop, .active .chart i, .active .genre .fill { animation-duration: 0.01s !important; }
   .feed { scroll-behavior: auto; }
-  .blob, .ring, .spin-art { animation: none !important; }
+  .blob, .ring, .spin-art, .star { animation: none !important; }
+  .choice { transition: none; }
 }
 
 /* ---------------------------------------------------------------- phones and tablets

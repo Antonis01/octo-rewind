@@ -252,6 +252,15 @@ def persona(hour: int) -> dict[str, str]:
     return {"name": "Night Owl", "line": "Your best listening happened after dark."}
 
 
+# On repeat: the fewest plays of one song in a day that make the slide.
+REPEAT_MIN = 3
+# Late-night song: played before this hour (local time), and at least this often.
+LATE_NIGHT_END = 4
+LATE_NIGHT_MIN = 3
+# Discovery: an artist new this year counts only when this many plays came before the year,
+# so a first year on record (where every artist is new) has no discovery.
+DISCOVERY_HISTORY = 50
+
 # How many of the year's most played songs date the listening age.
 AGE_SONGS = 30
 
@@ -329,7 +338,12 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
     song_seconds: Counter[str] = Counter()
     song_info: dict[str, dict] = {}
     album_plays: Counter[str] = Counter()
+    album_seconds: Counter[str] = Counter()
+    album_songs: dict[str, Counter[str]] = defaultdict(Counter)
     album_info: dict[str, dict] = {}
+    day_song: Counter[tuple[date, str]] = Counter()
+    night_song: Counter[str] = Counter()
+    first_heart: tuple[Play, datetime] | None = None
     genre_seconds: Counter[str] = Counter()
     genre_name: dict[str, str] = {}
     hour_seconds: Counter[int] = Counter()
@@ -352,7 +366,12 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
         if play.album:
             k = f"{a}\u0000{play.album.lower()}"
             album_plays[k] += 1
+            album_seconds[k] += play.seconds
+            album_songs[k][s] += 1
             album_info.setdefault(k, {"artist": play.artist, "album": play.album})
+        day_song[(when.date(), s)] += 1
+        if when.hour < LATE_NIGHT_END:
+            night_song[s] += 1
         if play.genre:
             g = play.genre.lower()
             genre_seconds[g] += play.seconds
@@ -367,6 +386,7 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
             found_online.add(s)
         if play.hearted:
             hearted.add(s)
+            first_heart = first_heart or (play, when)
 
     def ranked(counter: Counter[str], seconds: Counter[str]) -> list[str]:
         return sorted(counter, key=lambda k: (-counter[k], -seconds[k]))
@@ -392,10 +412,44 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
     ]
     # The songs after the top 5, for the slides' music: one song per slide.
     more_songs = [{**song_info[k], "plays": song_plays[k]} for k in songs_ranked[5:SOUNDTRACK_SIZE]]
+    def song_ref(k: str) -> dict:
+        return {"artist": song_info[k]["artist"], "title": song_info[k]["title"]}
+
+    # Each top album with its own most played song, so its slide plays it.
     top_albums = [
-        {**album_info[k], "plays": album_plays[k]}
-        for k in sorted(album_plays, key=lambda k: -album_plays[k])[:5]
+        {
+            **album_info[k],
+            "plays": album_plays[k],
+            "minutes": round(album_seconds[k] / 60),
+            "songs": len(album_songs[k]),
+            "song": song_ref(album_songs[k].most_common(1)[0][0]),
+        }
+        for k in sorted(album_plays, key=lambda k: (-album_plays[k], -album_seconds[k]))[:5]
     ]
+
+    # Hearts: the year's first heart, and the hearted song played most.
+    hearts = None
+    if first_heart:
+        play, when = first_heart
+        favourite = max(hearted, key=lambda k: (song_plays[k], song_seconds[k]))
+        hearts = {
+            "first": {"artist": play.artist, "title": play.title, "at": when.isoformat(timespec="minutes")},
+            "favourite": {**song_ref(favourite), "plays": song_plays[favourite]},
+        }
+
+    # On repeat: the most times one song played in a single day.
+    on_repeat = None
+    if day_song:
+        (repeat_day, repeat_key), times = max(day_song.items(), key=lambda kv: kv[1])
+        if times >= REPEAT_MIN:
+            on_repeat = {**song_ref(repeat_key), "date": repeat_day.isoformat(), "times": times}
+
+    # Late-night song: the song played most between midnight and 4 a.m.
+    late_night = None
+    if night_song:
+        night_key, night_plays = night_song.most_common(1)[0]
+        if night_plays >= LATE_NIGHT_MIN:
+            late_night = {**song_ref(night_key), "plays": night_plays, "nightPlays": sum(night_song.values())}
     genre_total = sum(genre_seconds.values()) or 1
     top_genres = [
         {"name": genre_name[k], "share": round(100 * genre_seconds[k] / genre_total)}
@@ -472,8 +526,12 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
         "_songs": {k: song_plays[k] for k in song_plays},
         "_songInfo": song_info,
         "_weights": [(song_info[k]["artist"], song_info[k]["title"], song_plays[k]) for k in songs_ranked[:AGE_SONGS]],
+        "_artistNames": artist_name,
         "journey": journey,
         "receipt": receipt,
+        "hearts": hearts,
+        "onRepeat": on_repeat,
+        "lateNight": late_night,
         "soundStatus": status,
         "place": listening_place(top_genres[0]["name"] if top_genres else "", top_hour),
         "year": year,
@@ -666,11 +724,20 @@ def decorate(story: dict) -> dict:
         more = list(pool.map(lambda s: ART.track(s["artist"], s["title"]), story["moreSongs"]))
         artists = list(pool.map(lambda a: ART.artist(a["name"]), story["topArtists"]))
         albums = list(pool.map(lambda a: ART.album(a["artist"], a["album"]), story["topAlbums"][:1]))
+        found = story.get("discovery")
+        found_art = pool.submit(ART.artist, found["name"]) if found else None
         # Every song a slide shows, so the slide can play it: each top artist's own most
-        # played songs, the first song of the year and the time machine's songs.
+        # played songs, the first song of the year, the time machine's songs, the top album's,
+        # the hearts, on repeat, late-night and discovery songs.
         shown = [song for artist in story["topArtists"] for song in artist["songs"]]
         shown.append(story["firstSong"])
         shown.extend(past["song"] for past in story.get("timeMachine") or [])
+        shown.extend(album["song"] for album in story["topAlbums"][:1])
+        if story.get("hearts"):
+            shown.extend([story["hearts"]["first"], story["hearts"]["favourite"]])
+        shown.extend(s for s in (story.get("onRepeat"), story.get("lateNight")) if s)
+        if found:
+            shown.append(found["song"])
         shown_art = list(pool.map(lambda s: ART.track(s["artist"], s["title"]), shown))
     for song, art in zip(shown, shown_art):
         song.update({k: v for k, v in art.items() if k in ("cover", "preview")})
@@ -691,6 +758,8 @@ def decorate(story: dict) -> dict:
     for album, art in zip(story["topAlbums"], albums):
         if art.get("cover"):
             album["cover"] = art["cover"]
+    if found_art and found_art.result().get("picture"):
+        found["picture"] = found_art.result()["picture"]
     twin = story.get("twin")
     if twin and twin.get("song"):
         twin["song"].update(ART.track(twin["song"]["artist"], twin["song"]["title"]))
@@ -779,6 +848,33 @@ def time_machine(plays: list[Play], year: int) -> list[dict]:
     return earlier
 
 
+def discovery(plays: list[Play], year: int, story: dict) -> dict | None:
+    """The artist first played this year (in all the history on record) who was played most
+    this year, with the day they were first played and their most played song."""
+    start, _ = year_bounds(year)
+    if sum(1 for p in plays if p.played_at < start) < DISCOVERY_HISTORY:
+        return None
+    first_seen: dict[str, datetime] = {}
+    for play in plays:  # oldest first
+        first_seen.setdefault(play.artist.lower(), play.played_at)
+    counts = story["_artists"]
+    ranked = sorted(counts, key=lambda k: -counts[k])
+    for place, k in enumerate(ranked, 1):
+        if first_seen.get(k, start) < start:
+            continue
+        songs = [s for s in story["_songs"] if story["_songInfo"][s]["artist"].lower() == k]
+        top = max(songs, key=lambda s: story["_songs"][s])
+        info = story["_songInfo"][top]
+        return {
+            "name": story["_artistNames"][k],
+            "first": first_seen[k].astimezone(TZ).date().isoformat(),
+            "plays": counts[k],
+            "place": place,
+            "song": {"artist": info["artist"], "title": info["title"]},
+        }
+    return None
+
+
 # ----------------------------------------------------------------------------- stories
 
 def story_for(user_key: str, year: int | None) -> dict:
@@ -812,6 +908,7 @@ def story_for(user_key: str, year: int | None) -> dict:
         return story
     story["twin"] = audio_twin(story, others) if SHOW_TWIN else None
     story["timeMachine"] = time_machine(plays, year)
+    story["discovery"] = discovery(plays, year, story)
     story = decorate(story)
     if USE_DEEZER:
         story["listeningAge"] = listening_age(story["_weights"], year)
@@ -901,6 +998,41 @@ def read_session(value: str) -> str | None:
         if signature in _ended:
             return None
     return urllib.parse.unquote(quoted)
+
+
+# ----------------------------------------------------------------------------- the shared image
+
+# Only Deezer's own cover and artist pictures, by the exact shape of their addresses, so this
+# can't be used to fetch anything else.
+COVER_URL = re.compile(
+    r"https://(?:cdn-images|e-cdns-images)\.dzcdn\.net/images/(?:cover|artist)/[0-9a-f]{32}/[0-9]{2,4}x[0-9]{2,4}-[0-9a-z-]{1,40}\.jpg"
+)
+COVER_MAX_BYTES = 2_000_000
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):  # a redirect is an error: it could lead anywhere
+        return None
+
+
+_COVER_OPENER = urllib.request.build_opener(_NoRedirects)
+
+
+def fetch_cover(address: str) -> bytes | None:
+    """A Deezer cover for the summary picture, fetched by the server. The browser can't draw a
+    cover it loaded from Deezer into a picture unless it asks Deezer's leave, and that request
+    would tell Deezer this server's address; fetched here, it comes from the server instead."""
+    if not COVER_URL.fullmatch(address) or not USE_DEEZER:
+        return None
+    request = urllib.request.Request(address, headers={"User-Agent": USER_AGENT})
+    try:
+        with _COVER_OPENER.open(request, timeout=8) as response:
+            if response.status != 200 or response.headers.get_content_type() != "image/jpeg":
+                return None
+            body = response.read(COVER_MAX_BYTES + 1)
+    except Exception:  # noqa: BLE001 - the picture is then made without the cover
+        return None
+    return body if len(body) <= COVER_MAX_BYTES else None
 
 
 # ----------------------------------------------------------------------------- HTTP
@@ -1001,6 +1133,13 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as error:  # noqa: BLE001 - one bad file must not show a traceback
                 print(f"could not build a rewind: {type(error).__name__}: {error}", flush=True)
                 return self._json(500, {"error": "Something went wrong building your year."})
+        if url.path == "/api/cover":
+            if not self._user():
+                return self._json(401, {"error": "Sign in first."})
+            image = fetch_cover(urllib.parse.parse_qs(url.query).get("u", [""])[0])
+            if image is None:
+                return self._send(404, b"Not found", "text/plain")
+            return self._send(200, image, "image/jpeg")
         if url.path == "/healthz":
             return self._send(200, b"ok", "text/plain")
         name = "index.html" if url.path in ("/", "") else url.path.lstrip("/")
