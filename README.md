@@ -85,7 +85,7 @@ The slides, in order. A slide whose data is missing is skipped.
 1. **Get the files**, on the machine that runs Octo:
 
    ```bash
-   git clone https://github.com/<you>/octo-rewind.git
+   git clone https://github.com/Antonis01/octo-rewind.git
    cd octo-rewind
    ```
 
