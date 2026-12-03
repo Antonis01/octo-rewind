@@ -11,6 +11,10 @@
 
 // ------------------------------------------------------------------ helpers
 
+// Where this program's source code is, linked on the summary slide (as the AGPL-3.0 asks).
+// If you change Octo Rewind and run it for others, point this to your own source.
+const SOURCE_URL = "https://github.com/Antonis01/octo-rewind";
+
 const $ = (id) => document.getElementById(id);
 
 /** Builds an element; strings become text nodes, so names are never read as HTML. */
@@ -497,7 +501,8 @@ function buildSlides(story) {
           el("div", {}, el("div", { class: "kicker" }, "Minutes"), el("div", { class: "huge", style: "font-size:2rem" }, fmt(story.minutes))),
           el("div", {}, el("div", { class: "kicker" }, "Top genre"), el("div", { class: "huge", style: "font-size:1.6rem" }, (story.topGenres[0] || {}).name || "—")),
         ), 0.7),
-        rise(el("p", { style: "font-size:.85rem;opacity:.7" }, "Take a screenshot to share it."), 0.9),
+        rise(el("p", { style: "font-size:.85rem;opacity:.7" }, "Take a screenshot to share it. ",
+          el("a", { href: SOURCE_URL, target: "_blank", rel: "noopener", style: "color:inherit" }, "Source code"), " · AGPL-3.0"), 0.9),
         rise(el("div", { class: "actions" },
           el("button", { onclick: () => player.go(1) }, "↺ Watch again"),
           story.years && story.years.length > 1 ? yearPicker(story) : null,

@@ -295,3 +295,8 @@ Anyone can use, study, change and share it without asking. In return:
 - **Keep it open.** If you share a modified version, or let people use one over a network
   (for example as a website), offer its source code under the AGPL-3.0 too.
 - **Say what changed.** Mark the changes you made.
+
+The sign-in page and the summary slide link to this repository, so everyone using Octo
+Rewind can get its source, as the AGPL asks. If you change Octo Rewind and run it for others,
+point those links to your own source: `SOURCE_URL` in `static/rewind.js` and the link in
+`static/index.html`.
