@@ -563,77 +563,183 @@ function yearPicker(story) {
 
 // ------------------------------------------------------------------ audio
 
+// A moment of silence, played once on the first tap so the phone lets every player start songs
+// later by themselves (an iPhone allows sound only from a tap, or on a player a tap started).
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+
+// The longest a slide waits to land before its song starts anyway (a swipe that lands starts it
+// at once): a fast swipe through several slides changes the music once, where it stops.
+const SETTLE_MS = 350;
+
 const audio = {
-  players: [$("audio"), $("audio2")],
-  current: 0,
-  track: null,
+  // Four players: the song heard, the next and previous slides' songs downloading ahead, and
+  // one fading out. All four are unlocked by the first tap.
+  players: [$("audio"), $("audio2"), new Audio(), new Audio()],
+  current: null,  // the player meant to be heard
+  track: null,    // the song meant to be heard (null: silence)
   muted: false,
-  blocked: false,
+  blocked: false, // the browser refused to start it: the next tap does
+  primed: false,
+  switches: 0,    // counts song changes, so a late step of an older change is ignored
+  pending: 0,
   fades: new Map(),
+  onStart: null,  // told when the song meant to be heard has begun (or cannot)
 
   fade(node, to, ms, then) {
     clearInterval(this.fades.get(node));
     const from = node.volume;
     const start = performance.now();
     const id = setInterval(() => {
-      const t = Math.min(1, (performance.now() - start) / ms);
+      const t = ms > 0 ? Math.min(1, (performance.now() - start) / ms) : 1;
       node.volume = from + (to - from) * t;
-      if (t >= 1) { clearInterval(id); if (then) then(); }
-    }, 40);
+      if (t >= 1) { clearInterval(id); this.fades.delete(node); if (then) then(); }
+    }, 30);
     this.fades.set(node, id);
   },
 
-  /** Crossfades to the track (null for silence); the same track keeps playing. */
-  play(track) {
-    showNowPlaying(track);
-    if (track === this.track && !this.blocked) return;
-    this.track = track;
-    const old = this.players[this.current];
-    this.fade(old, 0, 600, () => old.pause());
-    if (!track || this.muted) return;
-    this.current = 1 - this.current;
-    const next = this.players[this.current];
-    next.src = track.preview;
-    next.loop = true;
-    next.volume = 0;
-    next.play()
-      .then(() => { this.blocked = false; this.fade(next, 0.85, 800); })
-      .catch(() => { this.blocked = true; }); // no tap yet: the next one starts it
+  stopFade(node) {
+    clearInterval(this.fades.get(node));
+    this.fades.delete(node);
   },
 
-  /** After a tap, swipe or key: starts music the browser refused to start on its own. */
+  /** Fades a player out and stops it, unless by then it is the one meant to be heard again. */
+  silence(node, ms) {
+    this.fade(node, 0, ms, () => { if (node !== this.current) node.pause(); });
+  },
+
+  /** A player holding this song, downloading it into a free one if none does. A free player is
+   * one not heard and not holding a song in `keep`; a playing one is taken only as a last resort. */
+  playerFor(track, keep) {
+    const holding = this.players.find((node) => node.dataset.preview === track.preview);
+    if (holding) return holding;
+    const others = this.players.filter((node) => node !== this.current);
+    const free = others.find((node) => node.paused && !keep.has(node.dataset.preview))
+      || others.find((node) => !keep.has(node.dataset.preview))
+      || others[0];
+    this.stopFade(free);
+    free.pause();
+    free.loop = true;
+    free.preload = "auto";
+    free.src = track.preview;
+    free.dataset.preview = track.preview;
+    free.load();
+    return free;
+  },
+
+  /** Starts downloading these songs (the slides around the one on screen), so each starts at
+   * once when its slide comes. */
+  prepare(tracks) {
+    if (!this.primed || this.muted) return;
+    const wanted = tracks.filter(Boolean);
+    const keep = new Set(wanted.map((t) => t.preview));
+    if (this.track) keep.add(this.track.preview);
+    if (this.wanted) keep.add(this.wanted.preview);
+    for (const track of wanted) this.playerFor(track, keep);
+  },
+
+  /** The slide on screen wants this song (null for silence). It starts when the slide has
+   * landed (see settled), or after SETTLE_MS at the latest; the same song carries on. */
+  play(track) {
+    clearTimeout(this.pending);
+    this.wanted = track;
+    if (track === this.track && !this.blocked) { this.wanted = undefined; this.onStart?.(); return; }
+    this.pending = setTimeout(() => this.settled(), SETTLE_MS);
+  },
+
+  /** The swipe has landed: the song waiting for it starts now. */
+  settled() {
+    if (this.wanted === undefined) return;
+    const track = this.wanted;
+    this.wanted = undefined;
+    this.switchTo(track);
+  },
+
+  /** Changes the song now. The label always says what is meant to be heard. */
+  switchTo(track) {
+    clearTimeout(this.pending);
+    this.wanted = undefined;
+    const change = ++this.switches;
+    this.track = track;
+    showNowPlaying(track);
+    const before = this.current;
+    const next = track && !this.muted ? this.playerFor(track, new Set([track.preview])) : null;
+    this.current = next;
+    if (before && before !== next) this.silence(before, 400);
+    if (!next) { this.onStart?.(); return; }
+    this.stopFade(next);
+    next.pause();
+    try { next.currentTime = 0; } catch { /* not loaded yet: it starts at 0 anyway */ }
+    next.volume = 0;
+    next.play()
+      .then(() => {
+        if (change !== this.switches) {   // a newer change came first: it decides
+          if (next !== this.current) next.pause();
+          return;
+        }
+        this.blocked = false;
+        if (player.paused) { next.pause(); return; }
+        this.fade(next, 0.85, 250);
+        this.onStart?.();
+      })
+      .catch(() => {
+        if (change !== this.switches) return;
+        this.blocked = true;
+        this.onStart?.(); // nothing to wait for: the slide goes on without it
+      });
+  },
+
+  /** On a tap or key: unlocks every player once, so they can start songs by themselves later,
+   * and starts a song the browser refused before. */
   unlock() {
-    if (this.blocked && this.track && !player.paused) {
-      const track = this.track;
-      this.track = null;
-      this.play(track);
+    if (!this.primed) {
+      this.primed = true;
+      for (const node of this.players) {
+        if (node.dataset.preview) continue;
+        node.src = SILENCE;
+        // Paused only while it still holds the silence: a song may have been put on it since.
+        node.play().then(() => { if (!node.dataset.preview) node.pause(); }).catch(() => {});
+      }
     }
+    if (this.blocked && this.track && !player.paused) this.switchTo(this.track);
   },
 
   toggle() {
     this.muted = !this.muted;
     $("mute").classList.toggle("off", this.muted);
-    const track = this.track;
-    this.track = null;
     if (this.muted) {
-      this.players.forEach((p) => this.fade(p, 0, 300, () => p.pause()));
-      showNowPlaying(track);
-      this.track = track;
-    } else {
-      this.play(track);
+      clearTimeout(this.pending);
+      this.players.forEach((node) => this.fade(node, 0, 250, () => node.pause()));
+    } else if (this.track) {
+      this.switchTo(this.track);
     }
   },
 
+  /** Pauses or carries on the song meant to be heard; nothing else. */
   pause(on) {
-    const node = this.players[this.current];
-    if (!node.src || this.muted || !this.track) return;
-    if (on) node.pause(); else node.play().catch(() => {});
+    const node = this.current;
+    if (!node || !this.track || this.muted) return;
+    if (on) {
+      clearTimeout(this.pending);
+      node.pause();
+    } else if (node.paused && !this.fades.has(node)) {
+      node.volume = 0.85;
+      node.play().catch(() => {});
+    }
   },
 
   stop() {
+    clearTimeout(this.pending);
+    this.wanted = undefined;
+    this.switches++;
     this.track = null;
+    this.current = null;
     showNowPlaying(null);
-    this.players.forEach((p) => { p.pause(); p.removeAttribute("src"); });
+    this.players.forEach((node) => {
+      this.stopFade(node);
+      node.pause();
+      node.removeAttribute("src");
+      delete node.dataset.preview;
+    });
   },
 };
 
@@ -643,7 +749,8 @@ function showNowPlaying(track) {
   if (!track) return;
   $("np-text").textContent = `${track.title} · ${track.artist}`;
   const disc = $("np-disc");
-  if (track.cover) disc.style.backgroundImage = `url("${track.cover}")`;
+  // Only a plain https address, quoted safely, ever goes into the style.
+  if (track.cover && /^https:\/\/[^\s"'()\\]+$/.test(track.cover)) disc.style.backgroundImage = `url("${track.cover}")`;
   else disc.style.removeProperty("background-image");
 }
 
@@ -658,7 +765,9 @@ const player = {
   started: false,
   last: 0,
   raf: 0,
-  observer: null,
+  scrollFrame: 0,
+  waitingForSong: false,
+  waitedForSong: 0,
 
   load(slides) {
     this.slides = slides;
@@ -676,13 +785,16 @@ const player = {
     rail.replaceChildren(...slides.map(() => el("i", {}, el("b"))));
     rail.hidden = slides.length < 2;
 
-    if (this.observer) this.observer.disconnect();
-    this.observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.6) this.activate(Number(entry.target.dataset.i));
-      }
-    }, { root: feed, threshold: [0.6] });
-    this.sections.forEach((section) => this.observer.observe(section));
+    // The slide on screen is worked out from where the feed is scrolled to, once a frame.
+    // (Asking which slides passed by gives several at once in a fast swipe, in no set order.)
+    feed.onscroll = () => {
+      if (!this.scrollFrame) this.scrollFrame = requestAnimationFrame(() => {
+        this.scrollFrame = 0;
+        this.followScroll();
+      });
+    };
+    feed.onscrollend = () => this.followScroll();
+    audio.onStart = () => { this.waitingForSong = false; };
     this.activate(0);
 
     cancelAnimationFrame(this.raf);
@@ -705,10 +817,34 @@ const player = {
     [...$("rail").children].forEach((bar, n) => { bar.firstChild.style.height = n < i ? "100%" : "0%"; });
     const slide = this.slides[i];
     if (!slide.intro) this.started = true;
-    audio.play(this.started && !slide.intro ? slide.track || null : null);
+    const track = this.started && !slide.intro ? slide.track || null : null;
+    // The slide's clock starts with its song, so the song is heard from the slide's start.
+    this.waitingForSong = !!track && !audio.muted;
+    this.waitedForSong = 0;
+    audio.play(track);
+    // This slide's song and those of the slides either side download now (this one's first, and
+    // kept: it starts as the swipe lands), so each starts at once when it comes.
+    audio.prepare([track, this.slides[i + 1] && this.slides[i + 1].track, this.slides[i - 1] && this.slides[i - 1].track]);
   },
 
-  /** Scrolls to slide i; the feed's observer activates it once it is on screen. */
+  /** The slide most of the screen shows becomes the current one. */
+  followScroll() {
+    const feed = $("feed");
+    const height = feed.clientHeight;
+    if (!height) return;
+    const at = feed.scrollTop / height;
+    const i = Math.round(at);
+    if (Math.abs(at - i) > 0.4) return; // halfway between two: wait
+    if (i !== this.index) this.activate(i);
+    if (Math.abs(at - i) < 0.02) {
+      // Landed: its song starts now.
+      audio.settled();
+      // An auto-advance interrupted on its way keeps the slide it stayed on going.
+      if (!Number.isFinite(this.elapsed)) this.elapsed = 0;
+    }
+  },
+
+  /** Scrolls to slide i; it becomes the current one as it comes on screen. */
   go(i) {
     if (i < 0 || i >= this.slides.length) return;
     const feed = $("feed");
@@ -718,6 +854,8 @@ const player = {
   start() {
     this.started = true;
     audio.unlock();
+    audio.prepare([this.slides[1] && this.slides[1].track, this.slides[2] && this.slides[2].track]);
+    goFullScreenOnPhones();
     const hint = $("hint");
     hint.style.opacity = "1";
     setTimeout(() => (hint.style.opacity = "0"), 4500);
@@ -744,10 +882,14 @@ const player = {
     const bar = $("rail").children[this.index];
     if (slide && bar) {
       if (Number.isFinite(slide.duration)) {
-        if (!this.paused && this.started) this.elapsed += dt;
+        if (!this.paused && this.started) {
+          // Waits for the slide's song to begin, 2.5 seconds at most.
+          if (this.waitingForSong && this.waitedForSong < 2500) this.waitedForSong += dt;
+          else this.elapsed += dt;
+        }
         bar.firstChild.style.height = `${Math.min(100, (100 * this.elapsed) / slide.duration)}%`;
         if (this.elapsed >= slide.duration) {
-          this.elapsed = -Infinity; // once: the observer resets it on arrival
+          this.elapsed = -Infinity; // once: arriving at the next slide resets it
           this.go(this.index + 1);
         }
       } else if (!slide.intro) {
@@ -757,6 +899,68 @@ const player = {
     this.raf = requestAnimationFrame((t) => this.tick(t));
   },
 };
+
+window.addEventListener("resize", () => { if (sizesOn()) showSizes(); });
+
+/** The size readout is on with ?debug in the address, or after tapping the sign-in page's title
+ * five times (the way to it in an iPhone's home-screen app, which has no address bar). */
+function sizesOn() {
+  try { return /[?&]debug\b/.test(location.search) || localStorage.getItem("rewind-sizes") === "1"; } catch { return false; }
+}
+(function sizesSwitch() {
+  let taps = [];
+  document.querySelector(".brand").addEventListener("click", () => {
+    const now = performance.now();
+    taps = taps.filter((t) => now - t < 2000).concat(now);
+    if (taps.length < 5) return;
+    taps = [];
+    const on = !sizesOn();
+    try { if (on) localStorage.setItem("rewind-sizes", "1"); else localStorage.removeItem("rewind-sizes"); } catch { /* not kept */ }
+    const box = document.getElementById("sizes");
+    if (on) showSizes(); else if (box) box.remove();
+  });
+  setInterval(() => { if (sizesOn() && document.getElementById("sizes")) showSizes(); }, 1000);
+})();
+if (sizesOn()) showSizes();
+
+/** With ?debug in the address: the sizes the device reports, over the page, to fix layouts by. */
+function showSizes() {
+  let box = document.getElementById("sizes");
+  if (!box) {
+    box = el("pre", { id: "sizes", style: "position:fixed;z-index:99;left:8px;top:40%;margin:0;padding:8px 10px;font:12px/1.4 ui-monospace,monospace;background:rgba(0,0,0,.8);color:#7CFC00;border-radius:8px;pointer-events:none;white-space:pre" });
+    document.body.append(box);
+  }
+  const probe = el("div", { style: "position:fixed;left:0;top:0;width:1px;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);visibility:hidden" });
+  document.body.append(probe);
+  const cs = getComputedStyle(probe);
+  const stage = $("stage").getBoundingClientRect();
+  box.textContent = [
+    `standalone   ${navigator.standalone === undefined ? "n/a" : navigator.standalone}`,
+    `display      ${["fullscreen", "standalone", "minimal-ui", "browser"].find((m) => matchMedia(`(display-mode: ${m})`).matches)}`,
+    `screen       ${screen.width} x ${screen.height}`,
+    `inner        ${window.innerWidth} x ${window.innerHeight}`,
+    `client       ${document.documentElement.clientWidth} x ${document.documentElement.clientHeight}`,
+    `visualVP     ${window.visualViewport ? `${Math.round(window.visualViewport.width)} x ${Math.round(window.visualViewport.height)} @${Math.round(window.visualViewport.offsetTop)}` : "n/a"}`,
+    `safe top/bot ${cs.paddingTop} / ${cs.paddingBottom}`,
+    `stage        top ${Math.round(stage.top)} bottom ${Math.round(stage.bottom)} h ${Math.round(stage.height)}`,
+    `dpr          ${window.devicePixelRatio}`,
+  ].join("\n");
+  probe.remove();
+}
+
+/** On a phone's browser, hides its bars for the show, as the start button is pressed (a tap is
+ * the only time a page may). Android does; an iPhone only goes full screen from the home screen.
+ * A computer, and the app already opened from the home screen, stay as they are. */
+function goFullScreenOnPhones() {
+  const phone = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+  const asApp = window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches || navigator.standalone;
+  if (!phone || asApp || document.fullscreenElement || document.webkitFullscreenElement) return;
+  const root = document.documentElement;
+  try {
+    if (root.requestFullscreen) root.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+    else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+  } catch { /* not allowed here: the page stays as it is */ }
+}
 
 function countUp(root) {
   root.querySelectorAll("[data-count]").forEach((node) => {
@@ -838,7 +1042,12 @@ async function load(year) {
 
 async function signOut() {
   audio.stop();
-  await fetch("/api/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
+  await fetch("/api/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  }).catch(() => {});
   show("login");
 }
 

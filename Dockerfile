@@ -12,7 +12,7 @@ COPY app.py ./
 COPY static ./static
 
 USER rewind
-ENV PYTHONUNBUFFERED=1 PORT=8080 LISTENING_DIR=/listening CACHE_FILE=/data/deezer-cache.json
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PORT=8080 LISTENING_DIR=/listening CACHE_FILE=/data/deezer-cache.json
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1

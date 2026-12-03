@@ -831,17 +831,37 @@ def story_for(user_key: str, year: int | None) -> dict:
 SECRET = secrets.token_bytes(32)
 _attempts: dict[str, list[float]] = defaultdict(list)
 _attempts_lock = threading.Lock()
+# Sessions signed out before they ran out, by signature, with when each would have run out.
+_ended: dict[str, float] = {}
+_ended_lock = threading.Lock()
 
 
 def too_many_attempts(address: str) -> bool:
     now = time.time()
     with _attempts_lock:
+        # Addresses with no recent tries are forgotten, so the list cannot grow without end.
+        for other in [a for a, times in _attempts.items() if a != address and all(now - t >= 300 for t in times)]:
+            del _attempts[other]
         recent = [t for t in _attempts[address] if now - t < 300]
         _attempts[address] = recent
         if len(recent) >= 10:
             return True
         recent.append(now)
         return False
+
+
+def end_session(value: str) -> None:
+    """Signing out: the session stops working here too, not only in the browser that held it."""
+    try:
+        _, expires, signature = value.rsplit(".", 2)
+        until = float(expires)
+    except ValueError:
+        return
+    now = time.time()
+    with _ended_lock:
+        for gone in [k for k, t in _ended.items() if t < now]:
+            del _ended[gone]
+        _ended[signature] = until
 
 
 def check_account(username: str, password: str) -> bool:
@@ -873,19 +893,54 @@ def read_session(value: str) -> str | None:
         return None
     payload = quoted + "." + expires
     expected = hmac.new(SECRET, payload.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, signature) or not expires.isdigit() or int(expires) < time.time():
+    if not hmac.compare_digest(expected, signature) or not expires.isascii() or not expires.isdigit():
         return None
+    if int(expires) < time.time():
+        return None
+    with _ended_lock:
+        if signature in _ended:
+            return None
     return urllib.parse.unquote(quoted)
 
 
 # ----------------------------------------------------------------------------- HTTP
 
+# What the page may load: its own files, plus Deezer's covers and previews (data: for the moment
+# of silence that unlocks a phone's players). It cannot be framed by another site, and sends no
+# address of this server along when it loads Deezer's files.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "; ".join([
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: https://*.dzcdn.net",
+        "media-src 'self' data: https://*.dzcdn.net",
+        "connect-src 'self'",
+        "manifest-src 'self'",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]),
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+
+# The newest and oldest year a Rewind can be asked for.
+YEARS = (1970, 2999)
+
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-                 ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}
+                 ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
+                 ".png": "image/png", ".webmanifest": "application/manifest+json"}
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "octo-rewind"
+    sys_version = ""
+    # A connection that sends nothing for this long is closed, so it cannot hold a thread.
+    timeout = 20
 
     def log_message(self, fmt: str, *args) -> None:  # quieter: no per-request lines
         pass
@@ -896,6 +951,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        for name, value in SECURITY_HEADERS.items():
+            self.send_header(name, value)
         for name, value in (extra or {}).items():
             self.send_header(name, value)
         self.end_headers()
@@ -904,10 +961,27 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, status: int, data: dict, extra: dict | None = None) -> None:
         self._send(status, json.dumps(data).encode("utf-8"), "application/json", extra)
 
+    def _session(self) -> str | None:
+        try:
+            morsel = SimpleCookie(self.headers.get("Cookie", "")).get("rewind")
+        except Exception:  # noqa: BLE001 - a cookie header that cannot be read is no session
+            return None
+        return morsel.value if morsel else None
+
     def _user(self) -> str | None:
-        cookie = SimpleCookie(self.headers.get("Cookie", ""))
-        morsel = cookie.get("rewind")
-        return read_session(morsel.value) if morsel else None
+        session = self._session()
+        return read_session(session) if session else None
+
+    def _cookie(self, value: str, max_age: int) -> str:
+        """The session cookie: never readable by scripts, never sent by other sites' requests, and
+        only over HTTPS when the page was reached over HTTPS (behind a reverse proxy)."""
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "").lower() == "https" else ""
+        return f"rewind={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}"
+
+    def _from_this_page(self) -> bool:
+        """A sign-in or sign-out comes from this page's own script: JSON, which another site
+        cannot send without the browser asking this server first (and it answers no)."""
+        return self.headers.get("Content-Type", "").split(";")[0].strip().lower() == "application/json"
 
     def do_GET(self) -> None:  # noqa: N802
         url = urllib.parse.urlparse(self.path)
@@ -918,11 +992,15 @@ class Handler(BaseHTTPRequestHandler):
             user = self._user()
             if not user:
                 return self._json(401, {"error": "Sign in first."})
-            params = urllib.parse.parse_qs(url.query)
+            asked = urllib.parse.parse_qs(url.query).get("year", [""])[0]
             year = None
-            if params.get("year", [""])[0].isdigit():
-                year = int(params["year"][0])
-            return self._json(200, story_for(user, year))
+            if re.fullmatch(r"[0-9]{4}", asked) and YEARS[0] <= int(asked) <= YEARS[1]:
+                year = int(asked)
+            try:
+                return self._json(200, story_for(user, year))
+            except Exception as error:  # noqa: BLE001 - one bad file must not show a traceback
+                print(f"could not build a rewind: {type(error).__name__}: {error}", flush=True)
+                return self._json(500, {"error": "Something went wrong building your year."})
         if url.path == "/healthz":
             return self._send(200, b"ok", "text/plain")
         name = "index.html" if url.path in ("/", "") else url.path.lstrip("/")
@@ -933,32 +1011,45 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         url = urllib.parse.urlparse(self.path)
-        if url.path == "/api/logout":
-            return self._json(200, {"ok": True}, {"Set-Cookie": "rewind=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"})
-        if url.path != "/api/login":
+        if url.path not in ("/api/login", "/api/logout"):
             return self._send(404, b"Not found", "text/plain")
+        if not self._from_this_page():
+            return self._json(415, {"error": "Bad request."})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._json(400, {"error": "Bad request."})
+        if not 0 <= length <= 4096:
+            return self._json(413, {"error": "Bad request."})
+        raw = self.rfile.read(length) if length else b""
+        if url.path == "/api/logout":
+            session = self._session()
+            if session:
+                end_session(session)
+            return self._json(200, {"ok": True}, {"Set-Cookie": self._cookie("", 0)})
         address = self.client_address[0]
         if too_many_attempts(address):
             return self._json(429, {"error": "Too many tries. Wait a few minutes."})
-        length = min(int(self.headers.get("Content-Length") or 0), 4096)
         try:
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(raw or b"{}")
             username = str(body.get("username", "")).strip()
             password = str(body.get("password", ""))
         except (ValueError, AttributeError):
+            return self._json(400, {"error": "Bad request."})
+        if len(username) > 200 or len(password) > 1000:
             return self._json(400, {"error": "Bad request."})
         if not username or not password:
             return self._json(400, {"error": "Enter your username and password."})
         try:
             ok = check_account(username, password)
         except Exception as error:  # noqa: BLE001
-            print(f"sign-in check failed: {error}", flush=True)
+            # Only the kind of failure: never the username, password or address asked.
+            print(f"sign-in check could not reach Octo: {type(error).__name__}", flush=True)
             return self._json(502, {"error": "Could not reach Octo to check your account."})
         if not ok:
             return self._json(401, {"error": "Wrong username or password."})
         session = make_session(username.lower())
-        cookie = f"rewind={session}; Path=/; Max-Age={SESSION_HOURS * 3600}; HttpOnly; SameSite=Lax"
-        self._json(200, {"user": username.lower()}, {"Set-Cookie": cookie})
+        self._json(200, {"user": username.lower()}, {"Set-Cookie": self._cookie(session, SESSION_HOURS * 3600)})
 
 
 def main() -> None:

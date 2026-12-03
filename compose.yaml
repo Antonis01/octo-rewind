@@ -11,6 +11,14 @@ services:
     mem_limit: 256m
     cpus: 0.5
     pids_limit: 64
+    # Locked down: nothing in the container can be changed but the cache volume, and the app
+    # has no extra Linux privileges and cannot gain any.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "5280:8080"
     environment:

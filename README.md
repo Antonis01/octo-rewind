@@ -21,6 +21,7 @@ history Octo already keeps, and needs no changes to Octo.
 ## Contents
 
 - [What's in a Rewind](#whats-in-a-rewind)
+- [On your phone](#on-your-phone)
 - [Requirements](#requirements)
 - [Install](#install)
 - [Settings](#settings)
@@ -68,6 +69,26 @@ The slides, in order. A slide whose data is missing is skipped.
 - Each slide plays the song it shows: the song of the year on its slides, and a shown artist's own most played song on theirs.
 - Every other slide plays the next of your top songs, so the music changes on every slide.
 - The song playing is shown at the bottom of the screen.
+
+## On your phone
+
+On a phone, Rewind fills the whole screen. It also works as a **web app**: add it to your home
+screen and it opens like an app, full screen without the browser's bars, with its own
+"Rewind" icon.
+
+- **iPhone:** open Rewind in Safari, then tap **Share → Add to Home Screen**.
+- **Android:** open Rewind in Chrome, then use the menu's **Add to Home screen** (or
+  **Install app**).
+
+> **Only tested on iPhone.** The phone layout and the web app have been tested on an iPhone
+> only. Android and other phones should work, but haven't been tried. On Android, Chrome
+> only opens the home-screen app full screen when Rewind is reached over **HTTPS**; over
+> plain HTTP the icon opens it in a normal browser tab.
+
+If the home-screen app looks out of date after you update Rewind, remove it from the home
+screen and add it again: iPhones keep their own copy of a web app's settings.
+
+On a computer, Rewind shows the slides in a phone-shaped frame in the middle of the window.
 
 ## Requirements
 
@@ -192,23 +213,74 @@ listen most picks the time of day.
 
 ## Privacy and security
 
-- **Read-only access to Octo's data.** The listening folder is mounted `:ro`, and Rewind
+**What Rewind keeps**
+
+- **Nothing of Octo's is changed.** The listening folder is mounted read-only, and Rewind
   never writes to Octo or Navidrome.
-- **Passwords are never stored.** Rewind checks the username and password with a single
-  Subsonic `ping` to Octo, using a salted token, then keeps only the username in a signed,
-  `HttpOnly` cookie. The cookie lasts 12 hours, and all cookies stop working when the
-  container restarts. After 10 failed sign-ins in 5 minutes, an address has to wait.
-- **Everyone sees only their own year.** The cookie is signed with a random secret, so it
-  can't be edited to show someone else's.
-- **Other people's data** is used in two places:
-  - **Rank** shows your place but no names.
-  - **Audio twin** shows the other person's name, the match percentage and the artists you
-    share. If anyone on your server would mind, set `AUDIO_TWIN=false`.
-- **Outgoing traffic:** the container contacts only Octo and `api.deezer.com`. A viewer's
-  browser loads covers and previews from Deezer's servers.
-- **Exposure:** it's built for a home network. To reach it from outside, put it behind a
-  reverse proxy with HTTPS. It speaks plain HTTP itself.
-- **Hardening:** the container runs as a non-root user (uid 10001) with resource limits.
+- **No passwords.** A sign-in is checked with one Subsonic `ping` to Octo (a salted token, as
+  every Subsonic app sends) and then forgotten. Only the username is kept, in a signed cookie.
+- **No logs of who did what.** Requests aren't logged. The log only says the app started, and
+  if Octo can't be reached, what kind of error it was, never a username or password.
+- **A cache of Deezer lookups** in the `rewind-data` volume: which songs and artists were looked
+  up, with their covers and release years. That is listening data, so it stays on your server.
+- **In the browser:** the session cookie, and only on the device that turned it on, the switch
+  for the size readout (a `localStorage` entry).
+
+**Who sees what**
+
+- **Everyone sees only their own year.** The session cookie is signed with a random secret
+  made at start-up, so it can't be edited to show someone else's year.
+- **Other people's listening appears in two places:**
+  - **Rank** shows your place and how many listeners there are, but no names.
+  - **Audio twin** shows the name of the person with the closest taste, the match
+    percentage, the artists you share, and their most played song that you haven't played.
+    If anyone on your server would mind, set `AUDIO_TWIN=false`.
+
+**What leaves your server**
+
+- **To Octo:** the sign-in check.
+- **To Deezer (`api.deezer.com`), from the server:** the artist and title of each person's
+  most played songs and artists, to find covers, previews and release years. These requests
+  come from your server and carry no usernames.
+- **To Deezer, from each viewer's browser:** the covers and previews themselves, so Deezer
+  sees the viewer's IP address and which files they loaded. The page's address is never
+  sent along (`Referrer-Policy: no-referrer`). With `DEEZER=false`, nothing goes to Deezer.
+
+**Sign-in and sessions**
+
+- **Lifetime:** a session lasts 12 hours. Signing out ends it on the server too, so a copied
+  cookie stops working. Restarting the container ends every session.
+- **Cookie protection:** the cookie can't be read by scripts (`HttpOnly`), isn't sent with
+  other sites' requests (`SameSite=Strict`), and is `Secure` when Rewind is reached over
+  HTTPS through a reverse proxy that sets `X-Forwarded-Proto`.
+- **Forged requests:** sign-in and sign-out only accept JSON from the page's own script, so
+  another website can't sign you in or out.
+- **Wrong passwords:** after 10 failed sign-ins in 5 minutes from one address, that address
+  has to wait. Behind a reverse proxy everyone shares the proxy's address, so the limit
+  applies to all of them together.
+
+**The page**
+
+- **Security headers:** a Content Security Policy only lets the page run its own script,
+  connect to its own server, and load images and audio from itself and Deezer.
+  `frame-ancestors 'none'` and `X-Frame-Options` stop other sites from framing it.
+- **No HTML from data:** song, artist and user names are always shown as text, never as
+  HTML, so a strangely named song can't run code.
+
+**The container**
+
+- **Limits:** it runs as a non-root user (uid 10001) with memory, CPU and process limits.
+- **Locked down:** a read-only file system (only the cache volume and `/tmp` can be written),
+  no Linux capabilities, and no privilege escalation.
+- **Bad requests:** malformed or oversized requests are refused, and a connection that sends
+  nothing is closed after 20 seconds.
+
+**Exposure**
+
+- **Built for a home network.** It speaks plain HTTP, so on your network the password travels
+  unencrypted from the browser to Rewind. To reach it from outside your network, or to
+  protect passwords on it, put it behind a reverse proxy with HTTPS (or use something like
+  Tailscale).
 
 ## Updating
 

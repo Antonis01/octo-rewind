@@ -222,3 +222,36 @@ select.year option { color: #111; }
   .feed { scroll-behavior: auto; }
   .blob, .ring, .spin-art { animation: none !important; }
 }
+
+/* ---------------------------------------------------------------- phones and tablets
+   Touch screens get the whole screen, edge to edge, like a short-video app; a computer keeps
+   the framed 9:16 player above. The notch and the home bar are kept clear with the safe-area
+   insets. */
+@media (max-width: 699px), (hover: none) and (pointer: coarse) and (max-width: 1024px) {
+  html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  #player { padding: 0; place-items: stretch; }
+  .stage {
+    position: fixed; inset: 0; width: auto; height: auto;
+    border-radius: 0; padding-top: 0;
+  }
+  .slide {
+    padding-top: calc(70px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(24px + env(safe-area-inset-left, 0px));
+    padding-right: calc(30px + env(safe-area-inset-right, 0px));
+  }
+  .top-buttons { right: calc(10px + env(safe-area-inset-right, 0px)); }
+  .rail { right: calc(6px + env(safe-area-inset-right, 0px)); }
+  .np { left: calc(12px + env(safe-area-inset-left, 0px)); }
+  .icon { width: 40px; height: 40px; }
+}
+
+/* A phone on its side: less room top to bottom, so slides keep their content on screen. */
+@media (hover: none) and (pointer: coarse) and (max-height: 500px) {
+  .slide { padding-top: calc(52px + env(safe-area-inset-top, 0px)); padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); gap: 8px; }
+  .big { font-size: clamp(2.6rem, 16vh, 4.5rem); }
+  .huge { font-size: clamp(1.8rem, 11vh, 3rem); }
+  .art { width: min(40vh, 200px); }
+  .chart { height: 90px; }
+  .hint { display: none; }
+}
