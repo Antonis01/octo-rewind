@@ -30,6 +30,7 @@ history Octo already keeps, and needs no changes to Octo.
 - [Building and running without Docker](#building-and-running-without-docker)
 - [Troubleshooting](#troubleshooting)
 - [Project layout](#project-layout)
+- [License](#license)
 
 ## What's in a Rewind
 
@@ -279,4 +280,18 @@ Dockerfile         python:3.12-alpine with time-zone data, runs as a non-root us
 compose.yaml       the stack: port 5280, read-only listening folder, cache volume, limits
 .env.example       the settings to copy into .env
 docs/              the screenshots in this README
+LICENSE            the GNU AGPL-3.0
 ```
+
+## License
+
+Octo Rewind is free software, licensed under the
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+Copyright © 2026 Antonis ([@Antonis01](https://github.com/Antonis01)).
+
+Anyone can use, study, change and share it without asking. In return:
+
+- **Keep the credit.** Keep the copyright notice and the license in your copies and forks.
+- **Keep it open.** If you share a modified version, or let people use one over a network
+  (for example as a website), offer its source code under the AGPL-3.0 too.
+- **Say what changed.** Mark the changes you made.
