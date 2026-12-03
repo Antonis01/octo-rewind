@@ -9,6 +9,13 @@ genres, streaks, a receipt and more. A 30-second preview of a song plays on ever
 Octo Rewind runs as its own small container next to Octo. It only *reads* the listening
 history Octo already keeps, and needs no changes to Octo.
 
+<p align="center">
+  <img src="docs/sign-in.png" alt="The sign-in page: Octo Rewind, with username and password fields" width="270">
+  &nbsp;&nbsp;
+  <img src="docs/streak.png" alt="A slide: your longest streak, 36 days in a row, with the song playing shown at the bottom" width="270">
+</p>
+<p align="center"><sub>Sign in with your Octo account, then swipe through your year. The song playing is shown at the bottom.</sub></p>
+
 > Inspired by Spotify Wrapped. Octo Rewind isn't affiliated with Spotify, Octo or Deezer.
 
 ## Contents
@@ -271,4 +278,5 @@ static/rewind.js   the player: builds the slides, the swipeable feed, music and 
 Dockerfile         python:3.12-alpine with time-zone data, runs as a non-root user
 compose.yaml       the stack: port 5280, read-only listening folder, cache volume, limits
 .env.example       the settings to copy into .env
+docs/              the screenshots in this README
 ```
