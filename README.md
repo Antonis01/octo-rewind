@@ -70,7 +70,7 @@ The slides, in order. A slide whose data is missing is skipped.
 
 **Controls**
 - **Swiping:** swipe up for the next slide and down to go back. On a computer, use the mouse wheel or the arrow keys.
-- **Playback:** slides move on by themselves. Tap or press Space to pause; press M to mute.
+- **Playback:** slides move on by themselves, and a bar along the bottom of the screen fills as the slide on screen runs. Tap or press Space to pause; press M to mute.
 - **Guess slides** wait for your answer (or a swipe), show whether you were right, then move on. Their music is never by, or one of, the choices.
 
 **Music**
@@ -78,6 +78,7 @@ The slides, in order. A slide whose data is missing is skipped.
 - The new slides do the same: the album slide plays the album's most played song, and the discovery, hearts, on repeat and late-night slides play the song they show.
 - Every other slide plays the next of your top songs, so the music changes on every slide. On a guess slide, that song is never one of the choices or by one of them.
 - The song playing is shown at the bottom of the screen.
+- Behind each slide is the playing song's cover, blurred, fading into a solid grayish-black at the bottom. The top artists and top songs lists keep a plain solid colour so they're easy to read, and a slide whose song has no cover keeps its own colours. Slides with a solid colour have glitter twinkling in the background.
 
 ## On your phone
 
@@ -97,7 +98,9 @@ screen and it opens like an app, full screen without the browser's bars, with it
 If the home-screen app looks out of date after you update Rewind, remove it from the home
 screen and add it again: iPhones keep their own copy of a web app's settings.
 
-On a computer, Rewind shows the slides in a phone-shaped frame in the middle of the window.
+On a computer, the slides' text, timer and buttons stay in a phone-shaped column in the middle
+of the window, and each slide's colour, glitter or blurred album art fills the whole window
+behind it.
 
 ## Requirements
 
@@ -261,7 +264,7 @@ listen most picks the time of day.
   for the size readout (a `localStorage` entry).
 - **The summary picture** is made in the browser's memory when the summary slide shows, and
   leaves the device only when you tap **Share** or **Save image**. Rewind doesn't keep it. It
-  shows your display name and your year, so whoever you share it with sees those.
+  shows your year but not your name, since it's made to be shared.
 
 **Who sees what**
 

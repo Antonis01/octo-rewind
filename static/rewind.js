@@ -51,15 +51,6 @@ function art(src, cls, alt) {
     : el("div", { class: cls + " ph", role: "presentation" });
 }
 
-function blobs(colors) {
-  return colors.map(([color, size, left, top, dx, dy], i) =>
-    el("div", {
-      class: "blob",
-      style: `background:${color};width:${size}px;height:${size}px;left:${left}%;top:${top}%;--dx:${dx}px;--dy:${dy}px;animation-delay:-${i * 2}s`,
-    })
-  );
-}
-
 const rise = (node, d) => { node.classList.add("rise"); node.style.setProperty("--d", `${d}s`); return node; };
 const pop = (node, d) => { node.classList.add("pop"); node.style.setProperty("--d", `${d}s`); return node; };
 
@@ -133,7 +124,6 @@ function guessSlide({ question, choices, answer, label, sub, avoid }) {
           "data-answer": choice === answer ? "1" : null,
         }, el("b", {}, label(choice)), sub ? el("span", {}, sub(choice)) : null));
       return [
-        ...blobs([["#ffffff55", 200, 60, -8, -30, 30], ["#7b2ff7", 120, -12, 78, 30, -20]]),
         rise(el("div", { class: "kicker" }, "Guess first"), 0.1),
         rise(el("h2", {}, question), 0.25),
         el("div", { class: "choices" }, buttons.map((b, i) => rise(b, 0.5 + i * 0.12))),
@@ -175,7 +165,6 @@ function buildSlides(story) {
     duration: Infinity,
     intro: true,
     render: () => [
-      ...blobs([["#ff5a36", 260, -20, 8, 40, 30], ["#ffd23f", 180, 62, 62, -30, -40], ["#7b2ff7", 140, 70, 4, -20, 50]]),
       rise(el("div", { class: "kicker" }, `Hi ${story.name}`), 0.1),
       rise(el("h2", {}, "Your ", el("span", { style: "color:#ff5a36" }, String(story.year)), el("br"), "in music"), 0.25),
       rise(el("p", { class: "muted" }, "Turn your sound on. Let's rewind."), 0.5),
@@ -189,7 +178,6 @@ function buildSlides(story) {
     theme: "minutes",
     duration: 7000,
     render: () => [
-      ...blobs([["#ffd23f", 300, 50, -12, -40, 40], ["#1a0b05", 90, 8, 78, 30, -30]]),
       rise(el("h3", {}, `This year you listened for`), 0.1),
       pop(el("div", { class: "big", "data-count": story.minutes }, "0"), 0.35),
       rise(el("h2", {}, "minutes"), 0.6),
@@ -210,7 +198,6 @@ function buildSlides(story) {
       theme: "age",
       duration: 8000,
       render: () => [
-        ...blobs([["#ffd23f", 220, 60, -10, -30, 40], ["#7b2ff7", 130, -10, 75, 30, -20]]),
         rise(el("h3", {}, "Your listening age is"), 0.1),
         pop(el("div", { class: "big", "data-count": la.age }, "0"), 0.4),
         rise(el("h2", {}, `Your year sounded like the ${la.decade}.`), 1.4),
@@ -232,7 +219,6 @@ function buildSlides(story) {
       theme: "rank",
       duration: 6000,
       render: () => [
-        el("div", { class: "ring", style: "width:420px;height:420px;left:-30%;top:40%;border-color:#ff5a36" }),
         rise(el("h3", {}, "Out of everyone on this server"), 0.1),
         pop(el("div", { class: "big" }, `#${story.rank.place}`), 0.4),
         rise(el("h2", {}, first ? "You were the top listener." : `of ${story.rank.of} listeners.`), 0.9),
@@ -247,7 +233,6 @@ function buildSlides(story) {
       theme: "genres",
       duration: 7000,
       render: () => [
-        ...blobs([["#ffffff55", 220, 60, -10, -30, 30]]),
         rise(el("h3", {}, "Your sound was mostly"), 0.1),
         pop(el("div", { class: "huge" }, story.topGenres[0].name), 0.35),
         el("div", { class: "genre-list", style: "display:grid;gap:12px;margin-top:10px" },
@@ -280,7 +265,6 @@ function buildSlides(story) {
       duration: 9000,
       track: artistTrack(top),
       render: () => [
-        ...blobs([["#ff3d7f", 240, -25, 60, 40, -30], ["#ffd23f", 120, 75, 10, -20, 40]]),
         rise(el("h3", {}, "Your top artist was"), 0.1),
         pop(art(top.picture, "art round spin-art", top.name), 0.4),
         rise(el("div", { class: "huge", style: "text-align:center" }, top.name), 1.0),
@@ -293,11 +277,11 @@ function buildSlides(story) {
   if (artists.length > 1) {
     slides.push({
       theme: "artists",
+      plain: true, // a list: one solid colour, no album art behind it
       // The artist after the one the slide before played.
       track: artistTrack(artists[1]),
       duration: 8000,
       render: () => [
-        ...blobs([["#7b2ff7", 260, 55, 65, -30, -30]]),
         rise(el("h2", {}, "Your top artists"), 0.1),
         el("ol", { class: "list" }, artists.map((a, i) =>
           rise(el("li", {},
@@ -317,7 +301,6 @@ function buildSlides(story) {
       duration: 8000,
       track: songTrack(d.song),
       render: () => [
-        ...blobs([["#ff5a36", 200, 62, -6, -30, 40], ["#ffd23f", 120, -14, 72, 30, -30]]),
         rise(el("h3", {}, "Your discovery of the year"), 0.1),
         pop(art(d.picture, "art round", d.name), 0.4),
         rise(el("div", { class: "huge", style: "text-align:center" }, d.name), 1.0),
@@ -351,7 +334,6 @@ function buildSlides(story) {
       duration: 10000,
       track: songTrack(top),
       render: () => [
-        ...blobs([["#ffd23f", 200, 60, 70, -40, -20], ["#7b2ff7", 160, -10, -5, 30, 40]]),
         rise(el("h3", {}, "Your song of the year"), 0.1),
         pop(art(top.cover, "art", top.title), 0.4),
         rise(el("div", { class: "huge" }, top.title), 1.0),
@@ -387,10 +369,10 @@ function buildSlides(story) {
   if (songs.length > 1) {
     slides.push({
       theme: "songs",
+      plain: true, // a list: one solid colour, no album art behind it
       duration: 9000,
       track: songTrack(songs[1]),
       render: () => [
-        ...blobs([["#2bd99f", 220, 55, -8, -20, 40]]),
         rise(el("h2", {}, "Your top songs"), 0.1),
         el("ol", { class: "list" }, songs.map((s, i) =>
           rise(el("li", {},
@@ -410,7 +392,6 @@ function buildSlides(story) {
       duration: 8000,
       track: songTrack(album.song),
       render: () => [
-        ...blobs([["#e9c46a", 220, 58, 64, -30, -30], ["#2a9d8f", 140, -14, -4, 30, 40]]),
         rise(el("h3", {}, "Your album of the year"), 0.1),
         pop(art(album.cover, "art", album.album), 0.4),
         rise(el("div", { class: "huge", style: "font-size:clamp(2rem,10vmin,3.6rem)" }, album.album), 1.0),
@@ -427,7 +408,6 @@ function buildSlides(story) {
     theme: "clock",
     duration: 8000,
     render: () => [
-      ...blobs([["#ffd23f", 140, 70, 6, -20, 30]]),
       rise(el("h3", {}, "Your listening personality"), 0.1),
       pop(el("div", { class: "huge", style: "color:#ffd23f" }, story.persona.name), 0.35),
       rise(el("p", {}, `${story.persona.line} You listened most around ${hourName(story.persona.hour)}.`), 0.8),
@@ -463,8 +443,6 @@ function buildSlides(story) {
       theme: "status",
       duration: 7000,
       render: () => [
-        el("div", { class: "ring", style: "width:380px;height:380px;left:-35%;top:-10%;border-color:#1a0016" }),
-        el("div", { class: "ring", style: "width:240px;height:240px;right:-25%;bottom:-5%;border-color:#ffd23f" }),
         rise(el("h3", {}, "Your sound status"), 0.1),
         pop(el("div", { class: "huge" }, story.soundStatus.name), 0.4),
         rise(el("p", {}, story.soundStatus.line), 0.9),
@@ -495,7 +473,6 @@ function buildSlides(story) {
     theme: "streak",
     duration: 7000,
     render: () => [
-      el("div", { class: "ring", style: "width:360px;height:360px;right:-40%;top:-12%;border-color:#1d0f00" }),
       rise(el("h3", {}, "Your longest streak"), 0.1),
       pop(el("div", { class: "big", "data-count": story.streak.days }, "0"), 0.35),
       rise(el("h2", {}, story.streak.days === 1 ? "day of music" : "days in a row"), 0.7),
@@ -514,7 +491,6 @@ function buildSlides(story) {
       duration: 8000,
       track: songTrack(r),
       render: () => [
-        el("div", { class: "ring", style: "width:380px;height:380px;left:-30%;top:52%;border-color:#ffd23f" }),
         rise(el("h3", {}, `On ${dayName(r.date)}, one song wouldn't let go`), 0.1),
         pop(el("div", { class: "big", "data-count": r.times }, "0"), 0.4),
         rise(el("h2", {}, "times in one day"), 0.8),
@@ -531,7 +507,6 @@ function buildSlides(story) {
     track: songTrack(story.firstSong),
     duration: 6000,
     render: () => [
-      ...blobs([["#ffd23f", 180, -15, 70, 40, -20], ["#ff3d7f", 120, 70, 8, -30, 30]]),
       rise(el("h3", {}, `It all started on ${dayName(story.firstSong.at)} at ${story.firstSong.at.slice(11, 16)}`), 0.1),
       rise(el("p", {}, "Your first song of the year:"), 0.4),
       pop(el("div", { class: "huge" }, story.firstSong.title), 0.7),
@@ -544,7 +519,6 @@ function buildSlides(story) {
     theme: "discovery",
     duration: 7000,
     render: () => [
-      ...blobs([["#ffffff44", 240, 50, 60, -30, -30]]),
       rise(el("h2", {}, "You kept exploring"), 0.1),
       el("div", { class: "stats" },
         rise(el("div", { class: "stat" }, el("b", { "data-count": story.distinctArtists }, "0"), el("span", {}, "different artists")), 0.4),
@@ -565,7 +539,6 @@ function buildSlides(story) {
       duration: 8000,
       track: songTrack(h.favourite),
       render: () => [
-        ...blobs([["#ffd23f", 160, 66, -4, -20, 30], ["#7b2ff7", 140, -16, 74, 30, -20]]),
         rise(el("h3", {}, `Your first heart of the year, on ${dayName(h.first.at)}`), 0.1),
         pop(el("div", { class: "huge" }, "♥ ", h.first.title), 0.4),
         rise(el("p", {}, h.first.artist), 0.8),
@@ -587,7 +560,6 @@ function buildSlides(story) {
       duration: 9000,
       track: songTrack(t.song),
       render: () => [
-        ...blobs([["#ff4fd8", 200, -20, 10, 40, 30], ["#00e5ff", 180, 60, 65, -30, -30]]),
         rise(el("h3", {}, "Your audio twin on this server"), 0.1),
         pop(el("div", { class: "huge" }, t.name), 0.4),
         rise(el("h2", {}, `${t.match}% match`), 0.8),
@@ -609,7 +581,6 @@ function buildSlides(story) {
       colors: [pl.bg, "#fbfaf7"],
       duration: 7000,
       render: () => [
-        ...blobs([[pl.accent, 240, 50, 78, -30, -20], [pl.accent + "88", 110, -12, 6, 30, 30]]),
         rise(el("h3", {}, "If your year were a place, it would be"), 0.1),
         pop(el("div", { class: "huge", style: `color:${pl.accent}` }, pl.name), 0.4),
         rise(el("h2", { style: "font-size:1.6rem" }, pl.when), 0.9),
@@ -625,7 +596,6 @@ function buildSlides(story) {
       track: songTrack(past[past.length - 1].song),
       duration: 9000,
       render: () => [
-        ...blobs([["#00e5ff", 160, 70, 5, -20, 30]]),
         rise(el("div", { class: "kicker", style: "color:#00e5ff" }, "Time machine"), 0.1),
         rise(el("h2", {}, "How your taste travelled"), 0.25),
         el("div", { style: "display:grid;gap:10px" },
@@ -644,7 +614,9 @@ function buildSlides(story) {
       theme: "receipt",
       duration: 9000,
       render: () => [
-        rise(el("div", { class: "receipt" },
+        // Pinned to the slide at an angle: the entrance on the outside, the tilt inside it (the
+        // entrance would otherwise undo the tilt), then the pin and the paper.
+        rise(el("div", {}, el("div", { class: "receipt-tilt" }, el("span", { class: "pin", "aria-hidden": "true" }), el("div", { class: "receipt" },
           el("div", { class: "r-head" }, "OCTO REWIND", el("br"), `LISTENING RECEIPT · ${story.year}`, el("br"), story.name.toUpperCase()),
           el("div", { class: "r-rule" }),
           el("ol", { class: "r-lines" }, story.receipt.map((r) =>
@@ -658,7 +630,7 @@ function buildSlides(story) {
           el("div", { class: "r-total" }, el("span", {}, "ARTISTS"), el("span", {}, fmt(story.distinctArtists))),
           el("div", { class: "r-rule" }),
           el("div", { class: "r-foot" }, "THANK YOU FOR LISTENING"),
-        ), 0.15),
+        ))), 0.15),
       ],
     });
   }
@@ -671,7 +643,6 @@ function buildSlides(story) {
     onShow: () => { summaryFile(story).catch(() => {}); },
     track: songTrack(songs[0]),
     render: () => [
-      ...blobs([["#ff5a36", 200, 65, -8, -20, 30], ["#7b2ff7", 160, -20, 75, 30, -20]]),
       el("div", { class: "slide-inner summary", style: "display:flex;flex-direction:column;gap:12px" },
         rise(el("div", { class: "kicker" }, `${story.name}'s ${story.year} · Octo Rewind`), 0.1),
         songs[0] && songs[0].cover ? pop(el("img", { class: "hero", src: songs[0].cover, alt: "" }), 0.3) : null,
@@ -728,6 +699,57 @@ function giveEachSlideASong(slides, soundtrack) {
   }
 }
 
+/** Glitter for a slide that is one solid colour: small four-point sparkles that twinkle in and
+ * out at random, mostly white with some gold (on a light slide, its own dark ink instead of
+ * white, so they still show). Only numbers and the slide's own theme colour go into the styles. */
+function glitter(ink, count = 34) {
+  const light = /^#f/i.test(ink); // light ink: a dark slide
+  const main = light ? "#ffffff" : ink;
+  return el("div", { class: "glitter", "aria-hidden": "true" },
+    Array.from({ length: count }, (_, n) => {
+      const size = 5 + Math.random() * 9;
+      return el("i", {
+        style: `left:${(Math.random() * 100).toFixed(1)}%;top:${(Math.random() * 100).toFixed(1)}%;`
+          + `width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;`
+          + `background:${n % 3 === 0 ? "#ffd23f" : main};`
+          + `animation-duration:${(1.6 + Math.random() * 2.4).toFixed(2)}s;animation-delay:-${(Math.random() * 4).toFixed(2)}s`,
+      });
+    }));
+}
+
+// ------------------------------------------------------------------ the window behind (computers)
+
+// The layout phones get (as in rewind.css): the slides fill the screen. Anything else is a
+// computer, where the slides stay in a phone-shaped column in the middle of the window and their
+// colours and animations fill the whole window behind it.
+const PHONE_LAYOUT = window.matchMedia("(max-width: 699px), (hover: none) and (pointer: coarse) and (max-width: 1024px)");
+
+function useWideLayout() {
+  const wide = !PHONE_LAYOUT.matches;
+  document.documentElement.classList.toggle("wide", wide);
+  if (!wide) $("backdrop").replaceChildren();
+  else if (player.slides[player.index]) paintBackdrop(player.slides[player.index], true);
+}
+
+/** On a computer, the whole window takes the look of the slide on screen: its colour and glitter,
+ * or its song's blurred cover fading into grayish-black. The new look fades in over the old. */
+function paintBackdrop(slide, again) {
+  const box = $("backdrop");
+  if (!document.documentElement.classList.contains("wide") || !slide || !slide.look) return;
+  const look = slide.look;
+  const key = look.art ? `art ${look.art}` : `solid ${look.bg}`;
+  if (!again && box.dataset.look === key) return; // the same look carries on
+  box.dataset.look = key;
+  // (The cover address was checked as a plain https address when the slides were built.)
+  const layer = look.art
+    ? el("div", { class: "backdrop-layer cover-bg", style: `--art:url("${look.art}")` })
+    : el("div", { class: "backdrop-layer", style: `background:${look.bg}` }, glitter(look.ink, 110));
+  const older = [...box.children];
+  box.append(layer);
+  requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.add("on")));
+  setTimeout(() => older.forEach((node) => node.remove()), 800);
+}
+
 /** Small twinkling stars, for the late-night slide. */
 function stars() {
   return Array.from({ length: 18 }, (_, i) =>
@@ -751,16 +773,47 @@ async function summaryImage(story, withCover) {
   const songs = story.topSongs || [];
   const artists = story.topArtists || [];
 
-  c.fillStyle = "#15151f";
+  // The song of the year's cover, when it can be had (through this server: see loadImage).
+  const coverUrl = withCover && songs[0] && songs[0].cover;
+  const cover = coverUrl ? await loadImage(coverUrl) : null;
+
+  // The background, as on the slides: the cover blurred, fading into grayish-black at the bottom;
+  // without a cover, the solid colour with glitter.
+  c.fillStyle = "#18181b";
   c.fillRect(0, 0, W, H);
-  for (const [x, y, r, color] of [[880, 120, 260, "#ff5a36"], [80, 1700, 300, "#7b2ff7"], [1000, 1250, 120, "#ffd23f"]]) {
-    c.globalAlpha = 0.85;
-    c.fillStyle = color;
-    c.beginPath();
-    c.arc(x, y, r, 0, Math.PI * 2);
-    c.fill();
+  if (cover) {
+    // Blurred by shrinking it to a few pixels and stretching it back (works in every browser).
+    const tiny = document.createElement("canvas");
+    tiny.width = tiny.height = 12;
+    const t = tiny.getContext("2d");
+    t.imageSmoothingQuality = "high";
+    t.drawImage(cover, 0, 0, 12, 12);
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
+    c.drawImage(tiny, (W - H) / 2, 0, H, H); // a square as tall as the picture, centred
+    const fade = c.createLinearGradient(0, 0, 0, H);
+    fade.addColorStop(0, "rgba(24,24,27,.45)");
+    fade.addColorStop(0.4, "rgba(24,24,27,.6)");
+    fade.addColorStop(0.72, "rgba(24,24,27,.92)");
+    fade.addColorStop(0.86, "#18181b");
+    fade.addColorStop(1, "#18181b");
+    c.fillStyle = fade;
+    c.fillRect(0, 0, W, H);
+  } else {
+    c.fillStyle = "#15151f";
+    c.fillRect(0, 0, W, H);
+    for (let n = 0; n < 40; n++) {
+      const x = Math.random() * W, y = Math.random() * H, r = 6 + Math.random() * 12;
+      c.globalAlpha = 0.25 + Math.random() * 0.45;
+      c.fillStyle = n % 3 === 0 ? "#ffd23f" : "#ffffff";
+      c.beginPath(); // a four-point sparkle
+      c.moveTo(x, y - r); c.lineTo(x + r * 0.22, y - r * 0.22); c.lineTo(x + r, y); c.lineTo(x + r * 0.22, y + r * 0.22);
+      c.lineTo(x, y + r); c.lineTo(x - r * 0.22, y + r * 0.22); c.lineTo(x - r, y); c.lineTo(x - r * 0.22, y - r * 0.22);
+      c.closePath();
+      c.fill();
+    }
+    c.globalAlpha = 1;
   }
-  c.globalAlpha = 1;
   c.textBaseline = "alphabetic";
 
   /** Text cut short with an ellipsis to fit the width. */
@@ -783,11 +836,19 @@ async function summaryImage(story, withCover) {
     if ("letterSpacing" in c) c.letterSpacing = "0px";
   };
 
-  label(`${story.name}'s ${story.year} · Octo Rewind`, P, 170, W - 2 * P);
+  /** Text on up to two lines, broken between words; what still doesn't fit is cut short. */
+  const writeLines = (text, x, y, font, color, max, lineHeight) => {
+    c.font = font;
+    const words = String(text).split(/\s+/);
+    let first = words.shift() || "";
+    while (words.length && c.measureText(`${first} ${words[0]}`).width <= max) first += ` ${words.shift()}`;
+    write(first, x, y, font, color, max);
+    if (words.length) write(words.join(" "), x, y + lineHeight, font, color, max);
+  };
 
-  // The song of the year's cover, when Deezer lets it be drawn.
-  const coverUrl = withCover && songs[0] && songs[0].cover;
-  const cover = coverUrl ? await loadImage(coverUrl) : null;
+  // No name on the picture: it's made to be shared.
+  label(`My ${story.year} · Octo Rewind`, P, 170, W - 2 * P);
+
   const size = 560, cx = (W - size) / 2, cy = 230;
   if (cover) {
     c.save();
@@ -822,8 +883,8 @@ async function summaryImage(story, withCover) {
 
   label("Personality", P, 1590);
   label("Sound status", P + col, 1590);
-  write(story.persona ? story.persona.name : "—", P, 1660, `900 50px ${DISPLAY}`, "#ffd23f", colW);
-  write(story.soundStatus ? story.soundStatus.name : "—", P + col, 1660, `900 50px ${DISPLAY}`, "#ffd23f", colW);
+  writeLines(story.persona ? story.persona.name : "—", P, 1660, `900 50px ${DISPLAY}`, "#ffd23f", colW, 58);
+  writeLines(story.soundStatus ? story.soundStatus.name : "—", P + col, 1660, `900 50px ${DISPLAY}`, "#ffd23f", colW, 58);
 
   write("OCTO REWIND", P, H - 90, `900 34px ${DISPLAY}`, "rgba(251,250,247,.55)");
 
@@ -911,7 +972,6 @@ function emptySlides(story) {
     theme: "empty",
     duration: Infinity,
     render: () => [
-      ...blobs([["#ff5a36", 220, -20, 10, 40, 30], ["#ffd23f", 160, 65, 65, -30, -30]]),
       rise(el("div", { class: "kicker" }, `Hi ${story.name}`), 0.1),
       rise(el("h2", {}, `Nothing to rewind for ${story.year} yet`), 0.25),
       rise(el("p", {}, "Octo has no plays of yours on record for this year. Listen through Octo and come back later."), 0.5),
@@ -944,6 +1004,7 @@ const audio = {
   track: null,    // the song meant to be heard (null: silence)
   muted: false,
   blocked: false, // the browser refused to start it: the next tap does
+  cut: false,     // the song heard was stopped for a slide change; the new one starts soon
   primed: false,
   switches: 0,    // counts song changes, so a late step of an older change is ignored
   pending: 0,
@@ -1007,7 +1068,14 @@ const audio = {
   play(track) {
     clearTimeout(this.pending);
     this.wanted = track;
-    if (track === this.track && !this.blocked) { this.wanted = undefined; this.onStart?.(); return; }
+    if (track === this.track && !this.blocked && !this.cut) { this.wanted = undefined; this.onStart?.(); return; }
+    // A different song is coming: the one playing stops now, as the slide changes, not when
+    // the new one starts (a very short fade, so it doesn't click).
+    if (this.current && !this.cut && track !== this.track) {
+      const node = this.current;
+      this.cut = true;
+      this.fade(node, 0, 60, () => { if (this.cut && node === this.current) node.pause(); });
+    }
     this.pending = setTimeout(() => this.settled(), SETTLE_MS);
   },
 
@@ -1023,6 +1091,7 @@ const audio = {
   switchTo(track) {
     clearTimeout(this.pending);
     this.wanted = undefined;
+    this.cut = false;
     const change = ++this.switches;
     this.track = track;
     showNowPlaying(track);
@@ -1082,7 +1151,8 @@ const audio = {
   /** Pauses or carries on the song meant to be heard; nothing else. */
   pause(on) {
     const node = this.current;
-    if (!node || !this.track || this.muted) return;
+    // (A song stopped for a slide change stays stopped: the new slide's song comes instead.)
+    if (!node || !this.track || this.muted || this.cut) return;
     if (on) {
       clearTimeout(this.pending);
       node.pause();
@@ -1095,6 +1165,7 @@ const audio = {
   stop() {
     clearTimeout(this.pending);
     this.wanted = undefined;
+    this.cut = false;
     this.switches++;
     this.track = null;
     this.current = null;
@@ -1141,14 +1212,21 @@ const player = {
     const feed = $("feed");
     this.sections = slides.map((slide, i) => {
       const [bg, ink] = slide.colors || THEMES[slide.theme] || THEMES.intro;
+      // Behind every slide but the intro and the lists: the cover of the song it plays, blurred,
+      // fading into grayish-black at the bottom. Only a plain https address, quoted safely, goes
+      // into the style; a slide without a cover keeps its own colours.
+      const cover = slide.track && slide.track.cover;
+      slide.look = { bg, ink, art: null };
+      if (!slide.intro && !slide.plain && cover && /^https:\/\/[^\s"'()\\]+$/.test(cover)) {
+        slide.look.art = cover;
+        return el("section", { class: "slide art-bg", "data-i": i, style: `--art:url("${cover}")` },
+          ...slide.render().filter(Boolean));
+      }
       return el("section", { class: "slide", "data-i": i, style: `background:${bg};color:${ink}` },
-        ...slide.render().filter(Boolean));
+        glitter(ink), ...slide.render().filter(Boolean));
     });
     feed.replaceChildren(...this.sections);
     feed.scrollTop = 0;
-    const rail = $("rail");
-    rail.replaceChildren(...slides.map(() => el("i", {}, el("b"))));
-    rail.hidden = slides.length < 2;
 
     // The slide on screen is worked out from where the feed is scrolled to, once a frame.
     // (Asking which slides passed by gives several at once in a fast swipe, in no set order.)
@@ -1176,11 +1254,19 @@ const player = {
     this.elapsed = 0;
     this.setPaused(false);
     const section = this.sections[i];
+    // The blurred covers are drawn only on this slide and the two either side, so a phone isn't
+    // blurring all of them at once.
+    this.sections.forEach((s, n) => s.classList.toggle("near", Math.abs(n - i) <= 2));
     void section.offsetWidth; // restart the entrance animations
     section.classList.add("active");
     countUp(section);
-    [...$("rail").children].forEach((bar, n) => { bar.firstChild.style.height = n < i ? "100%" : "0%"; });
+    paintBackdrop(this.slides[i]);
     const slide = this.slides[i];
+    // One bar along the bottom, for the slide on screen. Not on the intro, where nothing is
+    // timed yet.
+    const progress = $("progress");
+    progress.hidden = !!slide.intro || this.slides.length < 2;
+    progress.firstChild.style.width = "0%";
     if (!slide.intro) this.started = true;
     if (slide.onShow) slide.onShow();
     const track = this.started && !slide.intro ? slide.track || null : null;
@@ -1245,21 +1331,22 @@ const player = {
     const dt = now - this.last;
     this.last = now;
     const slide = this.slides[this.index];
-    const bar = $("rail").children[this.index];
-    if (slide && bar) {
+    const bar = $("progress").firstChild;
+    if (slide && !slide.intro) {
       if (Number.isFinite(slide.duration)) {
         if (!this.paused && this.started) {
           // Waits for the slide's song to begin, 2.5 seconds at most.
           if (this.waitingForSong && this.waitedForSong < 2500) this.waitedForSong += dt;
           else this.elapsed += dt;
         }
-        bar.firstChild.style.height = `${Math.min(100, (100 * this.elapsed) / slide.duration)}%`;
+        bar.style.width = `${Math.max(0, Math.min(100, (100 * this.elapsed) / slide.duration))}%`;
         if (this.elapsed >= slide.duration) {
           this.elapsed = -Infinity; // once: arriving at the next slide resets it
           this.go(this.index + 1);
         }
-      } else if (!slide.intro) {
-        bar.firstChild.style.height = "100%";
+      } else {
+        // A slide that waits for you: full on the last one, empty on a question not answered yet.
+        bar.style.width = this.index === this.slides.length - 1 ? "100%" : "0%";
       }
     }
     this.raf = requestAnimationFrame((t) => this.tick(t));
@@ -1346,6 +1433,9 @@ function countUp(root) {
 }
 
 // taps, swipes, wheels and keys
+useWideLayout();
+PHONE_LAYOUT.addEventListener("change", useWideLayout);
+
 (function controls() {
   const stage = $("stage");
   let down = null;

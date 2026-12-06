@@ -29,8 +29,10 @@ button, input { font: inherit; }
 .brand span { color: var(--a); }
 .card p { margin: 0; }
 .card label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+/* 16px at least: an iPhone zooms the page in on a field with smaller text when it's tapped. */
 .card input {
   padding: 12px 14px; border-radius: 12px; border: 1px solid #33334a; background: #0f0f18; color: var(--ink);
+  font-size: max(16px, 1rem);
 }
 .card input:focus { outline: 2px solid var(--a); border-color: transparent; }
 .card button {
@@ -58,6 +60,30 @@ button, input { font: inherit; }
 }
 @media (min-width: 700px) { .stage { border-radius: 22px; height: min(94dvh, calc(100vw * 16 / 9)); width: min(100vw, calc(94dvh * 9 / 16)); } }
 
+/* On a computer (html.wide, set by rewind.js): the slides' colours and animations fill the whole
+   window behind the phone-shaped column; the text, timer and buttons stay in the column. The
+   slides themselves are see-through there, so the window behind shows through them. */
+.backdrop { position: absolute; inset: 0; overflow: hidden; display: none; }
+.wide .backdrop { display: block; }
+.backdrop-layer { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 0.7s ease; }
+.backdrop-layer.on { opacity: 1; }
+.backdrop-layer.cover-bg { background: #18181b; }
+.backdrop-layer.cover-bg::before, .backdrop-layer.cover-bg::after { content: ""; position: absolute; pointer-events: none; }
+.backdrop-layer.cover-bg::before {
+  inset: -120px; background: var(--art) center / cover no-repeat;
+  filter: blur(70px) saturate(1.25); transform: scale(1.1);
+}
+.backdrop-layer.cover-bg::after {
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(24, 24, 27, 0.45) 0%, rgba(24, 24, 27, 0.6) 40%, rgba(24, 24, 27, 0.92) 72%, #18181b 86%);
+}
+.backdrop-layer > .glitter { position: absolute; inset: 0; overflow: hidden; }
+.backdrop-layer .glitter i { animation: sparkle ease-in-out infinite; }
+/* The column: a black border with rounded corners, like a phone, around the slides. */
+.wide .stage { background: transparent; z-index: 1; border: 10px solid #000; border-radius: 34px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45); }
+.wide .slide { background: transparent !important; }
+.wide .slide.art-bg::before, .wide .slide.art-bg::after, .wide .slide > .glitter { display: none; }
+
 /* the feed: one slide per screen, snapping like a short-video app */
 .feed {
   position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain;
@@ -65,13 +91,14 @@ button, input { font: inherit; }
 }
 .feed::-webkit-scrollbar { display: none; }
 
-/* progress, top to bottom on the right edge */
-.rail {
-  position: absolute; z-index: 5; right: 6px; top: calc(72px + env(safe-area-inset-top, 0px)); bottom: 90px;
-  width: 3px; display: flex; flex-direction: column; gap: 4px; pointer-events: none;
+/* progress: one bar along the whole bottom edge, for the slide on screen. The same on every
+   slide: black on a light track, so the fill always stands out from the track, whatever the
+   slide's colours or the shapes behind it. */
+.progress {
+  position: absolute; z-index: 5; left: 0; right: 0; bottom: env(safe-area-inset-bottom, 0px);
+  height: 5px; pointer-events: none; background: rgba(255, 255, 255, 0.55);
 }
-.rail i { flex: 1; border-radius: 3px; background: rgba(0, 0, 0, 0.22); overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18); }
-.rail i b { display: block; width: 100%; height: 0; background: #fff; }
+.progress b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #000; }
 
 .top-buttons { position: absolute; z-index: 6; top: calc(22px + env(safe-area-inset-top, 0px)); right: 10px; display: flex; gap: 6px; }
 .icon {
@@ -127,6 +154,20 @@ button, input { font: inherit; }
 .huge { font-family: var(--display); font-size: clamp(2.4rem, 13vmin, 4.6rem); line-height: 0.95; letter-spacing: -0.03em; word-break: break-word; }
 .kicker { text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.78rem; font-weight: 800; opacity: 0.8; }
 
+/* the playing song's cover behind the slide, blurred, fading into grayish-black at the bottom */
+.slide.art-bg { background: #18181b; color: #fbfaf7; }
+.slide.art-bg::before, .slide.art-bg::after { content: ""; position: absolute; z-index: 0; pointer-events: none; }
+.slide.art-bg.near::before {
+  inset: -60px; background: var(--art) center / cover no-repeat;
+  filter: blur(36px) saturate(1.25); transform: scale(1.1);
+}
+.slide.art-bg::after {
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(24, 24, 27, 0.45) 0%, rgba(24, 24, 27, 0.6) 40%, rgba(24, 24, 27, 0.92) 72%, #18181b 86%);
+}
+.slide.art-bg .stat { background: rgba(255, 255, 255, 0.1); }
+.slide.art-bg .genre .track { background: rgba(255, 255, 255, 0.15); }
+
 /* entrance */
 .rise { opacity: 0; transform: translateY(26px); }
 .pop { opacity: 0; transform: scale(0.6); }
@@ -137,9 +178,6 @@ button, input { font: inherit; }
 .paused .slide.active * { animation-play-state: paused !important; }
 
 /* decorative shapes */
-.blob { position: absolute; z-index: 0; border-radius: 50%; filter: blur(2px); opacity: 0.9; animation: drift 9s ease-in-out infinite alternate; }
-@keyframes drift { to { transform: translate(var(--dx, 30px), var(--dy, -40px)) scale(1.15); } }
-.ring { position: absolute; z-index: 0; border-radius: 50%; border: 18px solid; opacity: 0.35; animation: spinslow 18s linear infinite; }
 @keyframes spinslow { to { transform: rotate(1turn); } }
 
 /* art */
@@ -184,7 +222,7 @@ button, input { font: inherit; }
 .choices { display: grid; gap: 10px; margin-top: 6px; }
 .choice {
   display: grid; gap: 2px; text-align: left; padding: 14px 18px; border-radius: 16px; cursor: pointer;
-  border: 2px solid currentColor; background: rgba(255, 255, 255, 0.35); color: inherit;
+  border: 2px solid currentColor; background: color-mix(in srgb, currentColor 14%, transparent); color: inherit;
   transition: background 0.25s, color 0.25s, opacity 0.25s, transform 0.25s;
 }
 .choice b { font-size: 1.15rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -193,9 +231,22 @@ button, input { font: inherit; }
 /* (Not opacity or transform on the button itself: its entrance animation holds those.) */
 .choice.right { background: #04161a; color: #2bd99f; border-color: #2bd99f; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
 .choice.wrong { background: #ff3d7f; color: #fbfaf7; border-color: #ff3d7f; }
-.choice.dim { border-color: rgba(4, 22, 26, 0.3); background: transparent; }
+.choice.dim { border-color: color-mix(in srgb, currentColor 30%, transparent); background: transparent; }
 .choice.dim > * { opacity: 0.4; }
 .verdict { min-height: 1.4em; font-weight: 800; }
+
+/* glitter on the solid-colour slides: four-point sparkles twinkling in and out, behind the
+   content. They twinkle only on the slide on screen and the two either side. */
+.slide > .glitter { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.glitter i {
+  position: absolute; opacity: 0; transform: scale(0.2);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+.slide.near .glitter i { animation: sparkle ease-in-out infinite; }
+@keyframes sparkle {
+  0%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+  50% { opacity: 0.95; transform: scale(1) rotate(45deg); }
+}
 
 /* the late-night sky */
 .star {
@@ -209,10 +260,20 @@ button, input { font: inherit; }
 /* the listening receipt */
 .receipt {
   background: #fffdf7; color: #111; font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 0.78rem; line-height: 1.5; padding: 18px 16px 22px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
-  transform: rotate(-1.2deg);
+  font-size: 0.78rem; line-height: 1.5; padding: 22px 16px 22px;
   -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
           mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+}
+/* the receipt is pinned to the slide at an angle; the shadow follows its torn bottom edge */
+.receipt-tilt { position: relative; margin-top: 14px; transform: rotate(-4deg); filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.35)); }
+.pin {
+  position: absolute; z-index: 2; top: -11px; left: 50%; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff9a9a 0 12%, #e01e37 45%, #7d0d1b 100%);
+  box-shadow: 0 5px 6px rgba(0, 0, 0, 0.45), inset 0 -2px 3px rgba(0, 0, 0, 0.3);
+}
+.pin::after { /* where the pin goes into the paper */
+  content: ""; position: absolute; left: 50%; top: 24px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
 }
 .r-head, .r-foot { text-align: center; font-weight: 700; letter-spacing: 0.08em; }
 .r-rule { border-top: 2px dashed #111; margin: 8px 0; }
@@ -237,14 +298,16 @@ button, input { font: inherit; }
 .start { font-size: 1.1rem; padding: 16px 28px; align-self: flex-start; }
 select.year {
   align-self: flex-start; padding: 8px 12px; border-radius: 999px; border: 2px solid currentColor;
-  background: transparent; color: inherit; font-weight: 700;
+  background: transparent; color: inherit; font-weight: 700; font-size: max(16px, 1rem); /* no zoom on tap */
 }
 select.year option { color: #111; }
 
 @media (prefers-reduced-motion: reduce) {
   .active .rise, .active .pop, .active .chart i, .active .genre .fill { animation-duration: 0.01s !important; }
   .feed { scroll-behavior: auto; }
-  .blob, .ring, .spin-art, .star { animation: none !important; }
+  .spin-art, .star { animation: none !important; }
+  .slide.near .glitter i, .backdrop-layer .glitter i { animation: none; opacity: 0.6; transform: none; }
+  .backdrop-layer { transition: none; }
   .choice { transition: none; }
 }
 
@@ -253,20 +316,24 @@ select.year option { color: #111; }
    the framed 9:16 player above. The notch and the home bar are kept clear with the safe-area
    insets. */
 @media (max-width: 699px), (hover: none) and (pointer: coarse) and (max-width: 1024px) {
-  html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  /* True black around the slides, like the status bar: on an OLED screen those pixels are off.
+     The screens and the player are fixed to the top of the page, and a newer iPhone colours its
+     status bar from such an element's background (not from the theme colour), so they're black
+     too; the slides keep their own colours inside the player. */
+  html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; background: #000; }
+  .screen { background: #000; }
   #player { padding: 0; place-items: stretch; }
   .stage {
     position: fixed; inset: 0; width: auto; height: auto;
-    border-radius: 0; padding-top: 0;
+    border-radius: 0; padding-top: 0; background: #000; transition: none;
   }
   .slide {
     padding-top: calc(70px + env(safe-area-inset-top, 0px));
     padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
     padding-left: calc(24px + env(safe-area-inset-left, 0px));
-    padding-right: calc(30px + env(safe-area-inset-right, 0px));
+    padding-right: calc(24px + env(safe-area-inset-right, 0px));
   }
   .top-buttons { right: calc(10px + env(safe-area-inset-right, 0px)); }
-  .rail { right: calc(6px + env(safe-area-inset-right, 0px)); }
   .np { left: calc(12px + env(safe-area-inset-left, 0px)); }
   .icon { width: 40px; height: 40px; }
 }
