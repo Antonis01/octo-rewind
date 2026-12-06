@@ -75,10 +75,8 @@ const THEMES = {
   journey:   ["#f4f1de", "#1b1b1b"],
   status:    ["#ff4fd8", "#1a0016"],
   twin:      ["#3a0ca3", "#fbfaf7"],
-  machine:   ["#0f172a", "#fbfaf7"],
   receipt:   ["#d9d2c3", "#111111"],
   guess:     ["#00e5ff", "#04161a"],
-  found:     ["#ffb4a2", "#2a0a05"],
   album:     ["#264653", "#fbfaf7"],
   night:     ["#050816", "#fbfaf7"],
   repeat:    ["#9b5de5", "#fbfaf7"],
@@ -193,7 +191,6 @@ function buildSlides(story) {
   // Listening age
   if (story.listeningAge) {
     const la = story.listeningAge;
-    const change = la.lastYear ? la.lastYear - la.age : 0;
     slides.push({
       theme: "age",
       duration: 8000,
@@ -202,12 +199,6 @@ function buildSlides(story) {
         pop(el("div", { class: "big", "data-count": la.age }, "0"), 0.4),
         rise(el("h2", {}, `Your year sounded like the ${la.decade}.`), 1.4),
         rise(el("p", {}, `Half of what you played came out in ${la.middleYear} or before, and the music we hear at 18 tends to stay with us.`), 1.7),
-        la.lastYear
-          ? rise(el("p", { style: "font-weight:800" }, change > 0
-              ? `Last year you were ${la.lastYear}. You got ${plural(change, "year", "years")} younger.`
-              : change < 0 ? `Last year you were ${la.lastYear}. You aged ${plural(-change, "year", "years")}.`
-              : `The same as last year. Consistent.`), 2.1)
-          : null,
       ],
     });
   }
@@ -289,26 +280,6 @@ function buildSlides(story) {
             art(a.picture, "round", ""),
             el("div", { class: "txt" }, el("div", { class: "t" }, a.name), el("div", { class: "s" }, plural(a.plays, "play", "plays"))),
           ), 0.4 + i * 0.25))),
-      ],
-    });
-  }
-
-  // Discovery of the year: the artist new to you this year who went furthest
-  if (story.discovery) {
-    const d = story.discovery;
-    slides.push({
-      theme: "found",
-      duration: 8000,
-      track: songTrack(d.song),
-      render: () => [
-        rise(el("h3", {}, "Your discovery of the year"), 0.1),
-        pop(art(d.picture, "art round", d.name), 0.4),
-        rise(el("div", { class: "huge", style: "text-align:center" }, d.name), 1.0),
-        rise(el("p", { style: "text-align:center" },
-          `You met on ${dayName(d.first)} and played them ${plural(d.plays, "time", "times")} since.`), 1.4),
-        d.place <= 5
-          ? rise(el("p", { style: "text-align:center;font-weight:800" }, `New this year, and already #${d.place} on your list.`), 1.8)
-          : null,
       ],
     });
   }
@@ -584,26 +555,6 @@ function buildSlides(story) {
         rise(el("h3", {}, "If your year were a place, it would be"), 0.1),
         pop(el("div", { class: "huge", style: `color:${pl.accent}` }, pl.name), 0.4),
         rise(el("h2", { style: "font-size:1.6rem" }, pl.when), 0.9),
-      ],
-    });
-  }
-
-  // Time machine
-  if (story.timeMachine && story.timeMachine.length) {
-    const past = story.timeMachine.slice(-3);
-    slides.push({
-      theme: "machine",
-      track: songTrack(past[past.length - 1].song),
-      duration: 9000,
-      render: () => [
-        rise(el("div", { class: "kicker", style: "color:#00e5ff" }, "Time machine"), 0.1),
-        rise(el("h2", {}, "How your taste travelled"), 0.25),
-        el("div", { style: "display:grid;gap:10px" },
-          [...past, { year: story.year, minutes: story.minutes, artist: artists[0] && artists[0].name, song: songs[0] }].map((y, i) =>
-            rise(el("div", { class: "stat", style: y.year === story.year ? "outline:2px solid #00e5ff" : "" },
-              el("span", {}, `${y.year} · ${fmt(y.minutes)} minutes`),
-              el("b", { style: "font-size:1.3rem;margin:4px 0" }, y.artist || "—"),
-              el("span", {}, y.song ? `${y.song.title} · ${y.song.artist}` : "")), 0.5 + i * 0.25))),
       ],
     });
   }

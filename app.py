@@ -83,6 +83,7 @@ class Play:
     is_local: bool
     hearted: bool
     app: str
+    platform: str
     played_at: datetime  # UTC
 
 
@@ -195,6 +196,7 @@ def read_plays(path: Path) -> list[Play]:
                     is_local=bool(row.get("isLocal")),
                     hearted=bool(row.get("hearted")),
                     app=str(row.get("app") or ""),
+                    platform=str(row.get("platform") or ""),
                     played_at=played_at,
                 )
             )
@@ -221,6 +223,40 @@ ARTIST_SONGS = 3
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 MONTHS = ["January", "February", "March", "April", "May", "June", "July",
           "August", "September", "October", "November", "December"]
+
+
+# The apps, named as Octo's own listening page names them (see app_name).
+UNKNOWN_APP = "Unknown app"
+PLATFORM_NAMES = {"android": "Android", "iphone": "iPhone", "windows": "Windows", "macos": "macOS", "linux": "Linux"}
+
+
+def app_name(label: str, platform: str) -> str | None:
+    """The app a play is counted under, as Octo's listening page counts it: Octo's own apps by
+    platform ("Octo for Android"), any other app by name without its version ("Symfonium
+    12.3.0" is Symfonium). "Unknown app" when Octo didn't know the app, as for the plays it
+    copied in from its radio history."""
+    label = label.strip()
+    if not label or label.lower() == UNKNOWN_APP.lower():
+        return UNKNOWN_APP
+    lower = label.lower()
+    if lower == "octo" or lower.startswith("octo "):
+        if platform not in PLATFORM_NAMES:
+            inside = lower.partition("(")[2].partition(")")[0]
+            platform = next((p for words, p in ((("android",), "android"), (("iphone", "ipad", "ios"), "iphone"),
+                                                (("windows",), "windows"), (("mac",), "macos"), (("linux",), "linux"))
+                             if any(w in inside for w in words)), "")
+        return f"Octo for {PLATFORM_NAMES[platform]}" if platform in PLATFORM_NAMES else "Octo"
+    name, _, version = label.rpartition(" ")
+    return name if name and version[:1].isdigit() else label
+
+
+def top_app(app_plays: Counter[str]) -> str | None:
+    """The app played on most, passing over "Unknown app" for the next one; "Unknown app" only
+    when no play says its app."""
+    for app, _ in app_plays.most_common():
+        if app != UNKNOWN_APP:
+            return app
+    return UNKNOWN_APP if app_plays else None
 
 
 def song_key(artist: str, title: str) -> str:
@@ -257,9 +293,6 @@ REPEAT_MIN = 3
 # Late-night song: played before this hour (local time), and at least this often.
 LATE_NIGHT_END = 4
 LATE_NIGHT_MIN = 3
-# Discovery: an artist new this year counts only when this many plays came before the year,
-# so a first year on record (where every artist is new) has no discovery.
-DISCOVERY_HISTORY = 50
 
 # How many of the year's most played songs date the listening age.
 AGE_SONGS = 30
@@ -350,7 +383,7 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
     weekday_seconds: Counter[int] = Counter()
     month_seconds: Counter[int] = Counter()
     day_seconds: Counter[date] = Counter()
-    app_seconds: Counter[str] = Counter()
+    app_plays: Counter[str] = Counter()
     found_online: set[str] = set()
     hearted: set[str] = set()
 
@@ -380,8 +413,7 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
         weekday_seconds[when.weekday()] += play.seconds
         month_seconds[when.month] += play.seconds
         day_seconds[when.date()] += play.seconds
-        if play.app:
-            app_seconds[re.sub(r"\s+\d[\w.\-]*.*$", "", play.app).strip() or play.app] += play.seconds
+        app_plays[app_name(play.app, play.platform)] += 1
         if not play.is_local:
             found_online.add(s)
         if play.hearted:
@@ -526,7 +558,6 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
         "_songs": {k: song_plays[k] for k in song_plays},
         "_songInfo": song_info,
         "_weights": [(song_info[k]["artist"], song_info[k]["title"], song_plays[k]) for k in songs_ranked[:AGE_SONGS]],
-        "_artistNames": artist_name,
         "journey": journey,
         "receipt": receipt,
         "hearts": hearts,
@@ -560,7 +591,7 @@ def summarize(plays: list[Play], year: int, everyone_minutes: list[float]) -> di
         },
         "foundOnline": len(found_online),
         "hearted": len(hearted),
-        "topApp": max(app_seconds, key=app_seconds.get) if app_seconds else None,
+        "topApp": top_app(app_plays),
         "rank": rank,
     }
 
@@ -724,20 +755,15 @@ def decorate(story: dict) -> dict:
         more = list(pool.map(lambda s: ART.track(s["artist"], s["title"]), story["moreSongs"]))
         artists = list(pool.map(lambda a: ART.artist(a["name"]), story["topArtists"]))
         albums = list(pool.map(lambda a: ART.album(a["artist"], a["album"]), story["topAlbums"][:1]))
-        found = story.get("discovery")
-        found_art = pool.submit(ART.artist, found["name"]) if found else None
         # Every song a slide shows, so the slide can play it: each top artist's own most
-        # played songs, the first song of the year, the time machine's songs, the top album's,
-        # the hearts, on repeat, late-night and discovery songs.
+        # played songs, the first song of the year, the top album's, and the hearts, on repeat
+        # and late-night songs.
         shown = [song for artist in story["topArtists"] for song in artist["songs"]]
         shown.append(story["firstSong"])
-        shown.extend(past["song"] for past in story.get("timeMachine") or [])
         shown.extend(album["song"] for album in story["topAlbums"][:1])
         if story.get("hearts"):
             shown.extend([story["hearts"]["first"], story["hearts"]["favourite"]])
         shown.extend(s for s in (story.get("onRepeat"), story.get("lateNight")) if s)
-        if found:
-            shown.append(found["song"])
         shown_art = list(pool.map(lambda s: ART.track(s["artist"], s["title"]), shown))
     for song, art in zip(shown, shown_art):
         song.update({k: v for k, v in art.items() if k in ("cover", "preview")})
@@ -758,8 +784,6 @@ def decorate(story: dict) -> dict:
     for album, art in zip(story["topAlbums"], albums):
         if art.get("cover"):
             album["cover"] = art["cover"]
-    if found_art and found_art.result().get("picture"):
-        found["picture"] = found_art.result()["picture"]
     twin = story.get("twin")
     if twin and twin.get("song"):
         twin["song"].update(ART.track(twin["song"]["artist"], twin["song"]["title"]))
@@ -829,52 +853,6 @@ def audio_twin(mine: dict, others: dict[str, dict]) -> dict | None:
     }
 
 
-def time_machine(plays: list[Play], year: int) -> list[dict]:
-    """Each earlier year still on record: its minutes, top artist and top song."""
-    earlier = []
-    for past in sorted({p.played_at.astimezone(TZ).year for p in plays if p.played_at.astimezone(TZ).year < year}):
-        those = in_year(plays, past)
-        if len(those) < 20:
-            continue
-        artists = Counter(p.artist for p in those)
-        songs = Counter((p.artist, p.title) for p in those)
-        (song_artist, song_title), _ = songs.most_common(1)[0]
-        earlier.append({
-            "year": past,
-            "minutes": round(sum(p.seconds for p in those) / 60),
-            "artist": artists.most_common(1)[0][0],
-            "song": {"artist": song_artist, "title": song_title},
-        })
-    return earlier
-
-
-def discovery(plays: list[Play], year: int, story: dict) -> dict | None:
-    """The artist first played this year (in all the history on record) who was played most
-    this year, with the day they were first played and their most played song."""
-    start, _ = year_bounds(year)
-    if sum(1 for p in plays if p.played_at < start) < DISCOVERY_HISTORY:
-        return None
-    first_seen: dict[str, datetime] = {}
-    for play in plays:  # oldest first
-        first_seen.setdefault(play.artist.lower(), play.played_at)
-    counts = story["_artists"]
-    ranked = sorted(counts, key=lambda k: -counts[k])
-    for place, k in enumerate(ranked, 1):
-        if first_seen.get(k, start) < start:
-            continue
-        songs = [s for s in story["_songs"] if story["_songInfo"][s]["artist"].lower() == k]
-        top = max(songs, key=lambda s: story["_songs"][s])
-        info = story["_songInfo"][top]
-        return {
-            "name": story["_artistNames"][k],
-            "first": first_seen[k].astimezone(TZ).date().isoformat(),
-            "plays": counts[k],
-            "place": place,
-            "song": {"artist": info["artist"], "title": info["title"]},
-        }
-    return None
-
-
 # ----------------------------------------------------------------------------- stories
 
 def story_for(user_key: str, year: int | None) -> dict:
@@ -907,17 +885,11 @@ def story_for(user_key: str, year: int | None) -> dict:
     if story.get("empty"):
         return story
     story["twin"] = audio_twin(story, others) if SHOW_TWIN else None
-    story["timeMachine"] = time_machine(plays, year)
-    story["discovery"] = discovery(plays, year, story)
     story = decorate(story)
+    # Only this year's plays, from 1 January: Octo keeps plays for about a year, so earlier
+    # years are mostly gone by the time a Rewind is watched, and comparing with them would mislead.
     if USE_DEEZER:
         story["listeningAge"] = listening_age(story["_weights"], year)
-        last = in_year(plays, year - 1)
-        if story["listeningAge"] and len(last) >= 50:
-            before = summarize(last, year - 1, [])
-            then = listening_age(before["_weights"], year - 1)
-            if then:
-                story["listeningAge"]["lastYear"] = then["age"]
     for internal in [k for k in story if k.startswith("_")]:
         del story[internal]
     return story
