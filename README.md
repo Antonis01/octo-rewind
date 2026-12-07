@@ -10,11 +10,13 @@ Octo Rewind runs as its own small container next to Octo. It only *reads* the li
 history Octo already keeps, and needs no changes to Octo.
 
 <p align="center">
-  <img src="docs/sign-in.png" alt="The sign-in page: Octo Rewind, with username and password fields" width="270">
-  &nbsp;&nbsp;
-  <img src="docs/streak.png" alt="A slide: your longest streak, 36 days in a row, with the song playing shown at the bottom" width="270">
+  <img src="docs/sign-in.png" alt="The sign-in page: Octo Rewind, with username and password fields" width="250">
+  &nbsp;
+  <img src="docs/minutes.png" alt="A slide: this year you listened for 6,501 minutes, over the playing song's cover, blurred, with the song shown at the bottom" width="250">
+  &nbsp;
+  <img src="docs/pack.png" alt="The card pack: a foil pack of your top artists to rip open, with three mystery cards on its face" width="250">
 </p>
-<p align="center"><sub>Sign in with your Octo account, then swipe through your year. The song playing is shown at the bottom.</sub></p>
+<p align="center"><sub>Sign in with your Octo account, then swipe through your year, and rip open your top artists as a pack of cards. The song playing is shown at the bottom.</sub></p>
 
 > Inspired by Spotify Wrapped. Octo Rewind isn't affiliated with Spotify, Octo or Deezer.
 
