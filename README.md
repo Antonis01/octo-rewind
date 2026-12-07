@@ -367,6 +367,19 @@ python3 app.py
 | `PORT` | `8080` | The port the app listens on |
 | `CACHE_FILE` | `/data/deezer-cache.json` | Where Deezer lookups are remembered |
 
+**Run the tests** from the project folder. They need nothing installed, never go online, and
+never read real listening data: they make their own in a temporary folder.
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+They check the year's numbers (minutes, top artists, streaks, local days and nights, the audio
+twin), reading Octo's logs, and the security promises above: sessions can't be edited or reused
+after signing out, sign-in tries are limited, the password is never sent to Octo or written to
+the log, the cover proxy fetches only Deezer images, and no file outside `static/` is served.
+The tests aren't part of the Docker image.
+
 ## Troubleshooting
 
 - **"Nothing to rewind"**
@@ -402,6 +415,7 @@ static/rewind.js   the player: builds the slides, the swipeable feed, music and 
 Dockerfile         python:3.12-alpine with time-zone data, runs as a non-root user
 compose.yaml       the stack: port 5280, read-only listening folder, cache volume, limits
 .env.example       the settings to copy into .env
+tests/             the unit tests (see Building and running without Docker)
 docs/              the screenshots in this README
 LICENSE            the GNU AGPL-3.0
 ```
