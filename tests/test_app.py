@@ -268,6 +268,106 @@ class AudioTwin(unittest.TestCase):
         self.assertIsNone(app.audio_twin(self.story({"Trivium": 10}), {"Far": self.story({"ABBA": 20})}))
 
 
+class SoundStatus(unittest.TestCase):
+    # An ordinary year: nothing stands out (every score well under its scale).
+    ORDINARY = dict(plays=100, distinct_songs=100, distinct_artists=5, found_online=0, hearted=0,
+                    top_artist_plays=8, genre_shares=[100])
+
+    def status(self, **changes):
+        return app.sound_status(**{**self.ORDINARY, **changes})["key"]
+
+    def test_each_status_wins_when_its_measure_stands_out(self):
+        cases = {
+            "replay": dict(plays=1200, distinct_artists=5, top_artist_plays=8),  # 12 plays a song
+            "wander": dict(distinct_artists=30),         # a new artist every 3 plays
+            "trailblazer": dict(found_online=60),        # most songs found online
+            "hearts": dict(hearted=40),                  # 4 songs in 10 hearted
+            "superfan": dict(top_artist_plays=50),       # half the plays one artist
+            "hopper": dict(genre_shares=[20, 20, 20]),   # no genre over a fifth
+        }
+        for key, changes in cases.items():
+            self.assertEqual(self.status(**changes), key, key)
+
+    def test_the_scales_stay_put(self):
+        # Wander at 0.9 of its scale (an artist every 4.4 plays) against replay: 12 plays a song
+        # fills replay's scale and wins; 10 plays a song (0.83) loses. Changing replay's scale
+        # (12) or wander's (one artist in 4) moves this line.
+        self.assertEqual(self.status(plays=1200, distinct_artists=270), "replay")
+        self.assertEqual(self.status(plays=1000, distinct_artists=225), "wander")
+
+    def test_every_status_has_words(self):
+        for key in app.STATUSES:
+            name, line = app.STATUSES[key]
+            self.assertTrue(name and line, key)
+
+    def test_a_year_without_plays_does_not_break(self):
+        status = app.sound_status(plays=0, distinct_songs=0, distinct_artists=0, found_online=0, hearted=0,
+                                  top_artist_plays=0, genre_shares=[])
+        self.assertIn(status["key"], app.STATUSES)
+
+
+class ListeningPlace(unittest.TestCase):
+    def place(self, genre):
+        return app.listening_place(genre, 12)["name"]
+
+    def test_by_words_in_the_genre(self):
+        self.assertEqual(self.place("Laiko"), "A taverna in Plaka, Athens")
+        self.assertEqual(self.place("Λαϊκό"), "A taverna in Plaka, Athens")  # in Greek too
+        self.assertEqual(self.place("Melodic Death Metal"), "A packed basement show in Seattle")
+        self.assertEqual(self.place("Indie Rock"), "A sweaty club in Manchester")
+        self.assertEqual(self.place("Deep House"), "A warehouse rave in Berlin")
+        self.assertEqual(self.place("Synthpop"), "A late-night drive through Los Angeles")
+
+    def test_the_first_match_wins(self):
+        self.assertEqual(self.place("Pop Punk"), "A packed basement show in Seattle")  # punk is listed before pop
+        self.assertEqual(self.place("K-Pop"), "A neon arcade in Tokyo")
+
+    def test_anything_else_is_the_record_shop(self):
+        for genre in ("Gregorian chant", ""):
+            self.assertEqual(self.place(genre), "A record shop in Lisbon", genre)
+
+    def test_time_of_day(self):
+        for hour, when in ((5, "at dawn"), (10, "at dawn"), (11, "in the afternoon"), (17, "at sunset"),
+                           (21, "at sunset"), (22, "at 2 a.m."), (0, "at 2 a.m."), (4, "at 2 a.m.")):
+            self.assertEqual(app.listening_place("Rock", hour)["when"], when, hour)
+
+    def test_colours(self):
+        for keys, *_ in app.PLACES:
+            place = app.listening_place(keys[0], 12)
+            self.assertRegex(place["bg"], r"^#[0-9a-f]{6}$")
+            self.assertRegex(place["accent"], r"^#[0-9a-f]{6}$")
+
+
+class ListeningAge(unittest.TestCase):
+    """Deezer's release years replaced by a made-up list, by song title."""
+
+    def age(self, released: dict[str, int | None], plays: dict[str, int] | None = None, year=2026):
+        weights = [("Artist", title, (plays or {}).get(title, 1)) for title in released]
+        with mock.patch.object(app.ART, "year", side_effect=lambda artist, title: released[title]):
+            return app.listening_age(weights, year)
+
+    def test_the_year_half_the_plays_came_before(self):
+        age = self.age({"a": 1980, "b": 1985, "c": 1990, "d": 1995, "e": 2000})
+        self.assertEqual(age, {"age": 2026 - 1990 + 18, "middleYear": 1990, "decade": "1990s", "dated": 5})
+
+    def test_weighted_by_plays(self):
+        # Played 10 times, the oldest song is more than half of all plays: its year is the middle.
+        age = self.age({"a": 1990, "b": 2000, "c": 2005, "d": 2010, "e": 2020}, plays={"a": 10})
+        self.assertEqual(age["middleYear"], 1990)
+        self.assertEqual(age["age"], 54)
+        # The same played 10 times as the newest: the middle moves to it.
+        age = self.age({"a": 1990, "b": 2000, "c": 2005, "d": 2010, "e": 2020}, plays={"e": 10})
+        self.assertEqual(age["middleYear"], 2020)
+
+    def test_years_it_cannot_trust_are_left_out(self):
+        released = {"a": 1990, "b": 1990, "c": 1990, "d": 1990, "unknown": None, "future": 2030, "old": 1850}
+        self.assertIsNone(self.age(released))  # only 4 to go by: too few
+        self.assertEqual(self.age({**released, "e": 1990})["dated"], 5)
+
+    def test_kept_to_a_believable_age(self):
+        self.assertEqual(self.age({t: 1901 for t in "abcde"})["age"], 99)
+
+
 class StoryFor(unittest.TestCase):
     def setUp(self):
         clear_listening()
@@ -420,7 +520,7 @@ class CoverAddresses(unittest.TestCase):
 
 # ----------------------------------------------------------------------------- the server
 
-class Server(unittest.TestCase):
+class HttpServerTests(unittest.TestCase):
     """The real server, on a free port of this computer, with Octo's sign-in check replaced."""
 
     @classmethod

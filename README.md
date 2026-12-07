@@ -375,10 +375,12 @@ python3 -m unittest discover -s tests -v
 ```
 
 They check the year's numbers (minutes, top artists, streaks, local days and nights, the audio
-twin), reading Octo's logs, and the security promises above: sessions can't be edited or reused
+twin, sound status, listening place and listening age), reading Octo's logs, and the security
+promises above: sessions can't be edited or reused
 after signing out, sign-in tries are limited, the password is never sent to Octo or written to
 the log, the cover proxy fetches only Deezer images, and no file outside `static/` is served.
-The tests aren't part of the Docker image.
+The tests aren't part of the Docker image. On GitHub they run by themselves on every push, on
+Python 3.11 to 3.14 (see `.github/workflows/tests.yml`), with a ✓ or ✗ next to each commit.
 
 ## Troubleshooting
 
@@ -416,6 +418,7 @@ Dockerfile         python:3.12-alpine with time-zone data, runs as a non-root us
 compose.yaml       the stack: port 5280, read-only listening folder, cache volume, limits
 .env.example       the settings to copy into .env
 tests/             the unit tests (see Building and running without Docker)
+.github/workflows/ runs the tests on GitHub on every push
 docs/              the screenshots in this README
 LICENSE            the GNU AGPL-3.0
 ```
