@@ -21,7 +21,9 @@
 <body>
 <main id="app">
   <section id="login" class="screen" hidden>
-    <form id="login-form" class="card" autocomplete="on">
+    <!-- Sent by the page's script as JSON. Should the script ever fail, the browser sends it in the
+         body of a POST (which Rewind refuses), never in the address, where a password would stay. -->
+    <form id="login-form" class="card" method="post" action="/api/login" autocomplete="on">
       <h1 class="brand">Octo <span>Rewind</span></h1>
       <p class="muted">Your year in music. Sign in with your Octo account.</p>
       <label>Username <input name="username" autocomplete="username" required autofocus></label>

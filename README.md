@@ -259,7 +259,8 @@ listen most picks the time of day.
 - **No passwords.** A sign-in is checked with one Subsonic `ping` to Octo (a salted token, as
   every Subsonic app sends) and then forgotten. Only the username is kept, in a signed cookie.
 - **No logs of who did what.** Requests aren't logged. The log only says the app started, and
-  if Octo can't be reached, what kind of error it was, never a username or password.
+  when something fails (Octo can't be reached, a year can't be built, a request breaks), only
+  what kind of error it was: never a username, password, address or error text.
 - **A cache of Deezer lookups** in the `rewind-data` volume: which songs and artists were looked
   up, with their covers and release years. That is listening data, so it stays on your server.
 - **In the browser:** the session cookie, and only on the device that turned it on, the switch

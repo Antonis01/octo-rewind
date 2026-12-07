@@ -30,6 +30,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import urllib.parse
@@ -1041,6 +1042,17 @@ CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset
                  ".png": "image/png", ".webmanifest": "application/manifest+json"}
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address) -> None:
+        """A request that failed unexpectedly. Python's own server would print a traceback and the
+        visitor's address; this prints only the kind of error, so the log never holds an address,
+        or anything from a request. A visitor who leaves mid-answer is no error at all."""
+        kind = sys.exc_info()[0]
+        if kind is None or issubclass(kind, ConnectionError):
+            return
+        print(f"a request failed: {kind.__name__}", flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "octo-rewind"
     sys_version = ""
@@ -1104,7 +1116,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return self._json(200, story_for(user, year))
             except Exception as error:  # noqa: BLE001 - one bad file must not show a traceback
-                print(f"could not build a rewind: {type(error).__name__}: {error}", flush=True)
+                # Only the kind of error: its text could name a file, and so a person.
+                print(f"could not build a rewind: {type(error).__name__}", flush=True)
                 return self._json(500, {"error": "Something went wrong building your year."})
         if url.path == "/api/cover":
             if not self._user():
@@ -1170,7 +1183,7 @@ def main() -> None:
     if not LISTENING_DIR.is_dir():
         print(f"Warning: {LISTENING_DIR} is not a folder; mount Octo's listening folder there.", flush=True)
     print(f"Octo Rewind on port {PORT}, reading {LISTENING_DIR}, time zone {TZ}", flush=True)
-    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    Server(("0.0.0.0", PORT), Handler).serve_forever()
 
 
 if __name__ == "__main__":
