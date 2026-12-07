@@ -81,6 +81,7 @@ const THEMES = {
   night:     ["#050816", "#fbfaf7"],
   repeat:    ["#9b5de5", "#fbfaf7"],
   hearts:    ["#ff4d6d", "#fbfaf7"],
+  pack:      ["#1a1033", "#fbfaf7"],
   empty:     ["#1b1b3a", "#fbfaf7"],
 };
 
@@ -126,6 +127,236 @@ function guessSlide({ question, choices, answer, label, sub, avoid }) {
         rise(el("h2", {}, question), 0.25),
         el("div", { class: "choices" }, buttons.map((b, i) => rise(b, 0.5 + i * 0.12))),
         verdict,
+      ];
+    },
+  };
+  return slide;
+}
+
+// A card's rarity, by its rank (#4 and #5 are Common), and its colours: the frame's foil, the
+// card's own background and the colour of its small print. The slide and the picture share them.
+const TIERS = [
+  { name: "Legendary", frame: ["#fff4b8", "#ffd23f", "#ff8a00"], bg: ["#5a3a00", "#1a0f00"], accent: "#ffd23f" },
+  { name: "Epic", frame: ["#ffb3dc", "#b15cff", "#5b2bd9"], bg: ["#43198a", "#12072a"], accent: "#e2b8ff" },
+  { name: "Rare", frame: ["#a8ecff", "#3a86ff", "#1d4ed8"], bg: ["#113a78", "#06142e"], accent: "#93d4ff" },
+  { name: "Common", frame: ["#f6f6fb", "#a3a3b8", "#e4e4ee"], bg: ["#3a3a48", "#16161d"], accent: "#d8d8e4" },
+];
+const tierOf = (rank) => TIERS[Math.min(rank, TIERS.length - 1)];
+const tierStyle = (rank) => {
+  const t = tierOf(rank);
+  return `--f1:${t.frame[0]};--f2:${t.frame[1]};--f3:${t.frame[2]};--b1:${t.bg[0]};--b2:${t.bg[1]};--acc:${t.accent}`;
+};
+/** An artist's share of your listening minutes, as the cards show it. */
+const shareOfYear = (story, artist) => {
+  const pct = story.minutes ? (100 * artist.minutes) / story.minutes : 0;
+  return pct >= 1 ? `${Math.round(pct)}%` : "<1%";
+};
+
+/** Your top artists as a pack of cards: swipe across its top to rip it open, then swipe the
+ * cards away, from your #5 to your #1. Each card's artist plays as it turns; until then, the
+ * music is by none of them, so it gives nothing away. With your #1 out, the cards can be shared
+ * as a picture, and the slide moves on after a while. */
+function packSlide(story, artists, artistTrack) {
+  const names = artists.map((a) => a.name.toLowerCase());
+  const order = [...artists.keys()].reverse(); // the ranks, from the last to #1
+  let opened = false;
+  let shown = -1; // the card face up, in order
+
+  const slide = {
+    theme: "pack",
+    plain: true, // the pack is the picture: one colour behind it, with glitter
+    duration: Infinity,
+    avoid: (t) => names.includes(t.artist.toLowerCase()),
+    onShow: () => {
+      audio.prepare(order.slice(0, 2).map((r) => artistTrack(artists[r])));
+      pictureFile(story, "cards").catch(() => {}); // ready for a tap on Share
+    },
+    render: () => {
+      const title = el("h2", {}, "Rip open your pack");
+      const hint = el("p", { class: "pack-hint", "aria-live": "polite" }, "Swipe across the top to rip it open.");
+      const cards = order.map((rank, k) => {
+        const a = artists[rank];
+        const song = a.songs && a.songs[0];
+        return el("div", { class: `tcard${rank === 0 ? " legendary" : ""}`, style: `--k:${k};${tierStyle(rank)}` },
+          el("div", { class: "tcard-inner" },
+            el("div", { class: "tcard-back" }, el("b", {}, "Octo"), el("span", {}, "Rewind")),
+            el("div", { class: "tcard-front" },
+              el("i", { class: "tcard-shine" }),
+              el("div", { class: "tcard-head" }, el("b", {}, `#${rank + 1}`), el("span", {}, tierOf(rank).name)),
+              Object.assign(art(a.picture, "tcard-art", a.name), { draggable: false }),
+              el("div", { class: "tcard-name" }, a.name),
+              el("dl", { class: "tcard-stats" },
+                el("div", {}, el("dt", {}, "Plays"), el("dd", {}, fmt(a.plays))),
+                el("div", {}, el("dt", {}, "Minutes"), el("dd", {}, fmt(a.minutes))),
+                el("div", {}, el("dt", {}, `Of ${story.year}`), el("dd", {}, shareOfYear(story, a)))),
+              song ? el("div", { class: "tcard-song" }, `♪ ${song.title}`) : null)));
+      });
+      const deck = el("button", { class: "deck", "aria-label": "Next card", tabindex: "-1" }, cards);
+      const strip = el("span", { class: "pack-top" });
+      // A foil booster pack: a crimped seal at each end, and on its face three mystery cards.
+      const pack = el("button", { class: "pack", "aria-label": "Open the pack" },
+        strip,
+        el("span", { class: "pack-tear" }),
+        el("span", { class: "pack-body" },
+          el("span", { class: "pack-brand" }, "Octo Rewind"),
+          el("span", { class: "pack-fan" }, el("i", {}, "?"), el("i", {}, "?"), el("i", {}, "?")),
+          el("span", { class: "pack-year" }, String(story.year)),
+          el("span", { class: "pack-title" }, "Top artists"),
+          el("span", { class: "pack-count" }, `${artists.length} cards inside`),
+          el("i", { class: "pack-sheen" })),
+        el("span", { class: "pack-bottom" }));
+      const label = sharesPictures() ? "↗ Share" : "⤓ Save image";
+      const actions = el("div", { class: "actions pack-actions", hidden: true },
+        el("button", {
+          "data-label": label,
+          onclick: (e) => {
+            player.elapsed = 0; // time to share, before it moves on
+            saveImage(story, e.currentTarget, "cards");
+          },
+        }, label));
+
+      const here = () => player.slides[player.index] === slide;
+      const playFor = (rank) => {
+        if (!here() || player.paused) return;
+        audio.play(artistTrack(artists[rank]) || null);
+        audio.settled(); // now, not after a slide's landing
+        const next = order[shown + 1];
+        if (next !== undefined) audio.prepare([artistTrack(artists[next])]);
+      };
+
+      /** Sends the card on top away, left (-1) or right (1). */
+      const fling = (card, dir) => {
+        card.classList.remove("dragging", "nudge");
+        card.classList.add("gone");
+        card.style.transform = `translate(${dir * 150}%, 6%) rotate(${dir * 26}deg)`;
+        setTimeout(() => { card.style.visibility = "hidden"; }, 600); // off screen: nothing to draw
+      };
+
+      /** The next card turns face up; the one before it goes the way it was swiped. */
+      const turn = (dir = 1) => {
+        if (shown >= cards.length - 1) return;
+        if (shown >= 0) fling(cards[shown], dir);
+        shown += 1;
+        const rank = order[shown];
+        cards[shown].classList.add("up");
+        if (shown === 0) cards[0].classList.add("nudge"); // shows it can be swiped
+        playFor(rank);
+        if (rank === 0) {
+          deck.classList.add("done");
+          hint.textContent = `Your #1: ${artists[0].name}.`;
+          actions.hidden = false;
+          // All out: it becomes a timed slide, with time to share, then your top artist's slide.
+          slide.duration = 12000;
+          if (here()) player.elapsed = 0;
+        } else {
+          hint.textContent = `Your #${rank + 1}. Swipe it away for the next one.`;
+        }
+      };
+
+      const open = (dir) => {
+        if (opened) return;
+        opened = true;
+        pack.style.setProperty("--dir", dir);
+        strip.style.transform = ""; // from where the finger left it, on its way off
+        pack.classList.remove("ripping");
+        pack.classList.add("torn");
+        deck.classList.add("out");
+        deck.removeAttribute("tabindex");
+        title.textContent = "Your top artists";
+        hint.textContent = "";
+        setTimeout(() => turn(), 750);
+        setTimeout(() => { pack.hidden = true; }, 1300); // gone: its foil stops being drawn
+      };
+
+      // Ripping: the strip at the top follows the finger sideways, lifting at the end it's pulled
+      // from; far enough, and it comes off. Up and down still move between the slides.
+      let rip = null;
+      pack.addEventListener("pointerdown", (e) => {
+        if (opened) return;
+        rip = { x: e.clientX, w: pack.offsetWidth };
+        try { pack.setPointerCapture(e.pointerId); } catch { /* it ended already */ }
+        pack.classList.add("ripping");
+      });
+      pack.addEventListener("pointermove", (e) => {
+        if (!rip) return;
+        const dx = e.clientX - rip.x;
+        const p = Math.min(1, Math.abs(dx) / (rip.w * 0.5));
+        strip.style.transformOrigin = dx > 0 ? "100% 100%" : "0% 100%";
+        strip.style.transform = `translate(${dx * 0.3}px, ${-p * 12}px) rotate(${Math.sign(dx) * p * 9}deg)`;
+      });
+      const endRip = (e, cancelled) => {
+        if (!rip) return;
+        const dx = e.clientX - rip.x;
+        const far = !cancelled && Math.abs(dx) > rip.w * 0.3;
+        rip = null;
+        if (far) return open(Math.sign(dx));
+        pack.classList.remove("ripping");
+        strip.style.transform = "";
+      };
+      pack.addEventListener("pointerup", (e) => endRip(e, false));
+      pack.addEventListener("pointercancel", (e) => endRip(e, true));
+      pack.addEventListener("click", (e) => { if (e.detail === 0) open(1); }); // the keyboard
+
+      // Swiping: the card on top follows the finger, and goes far enough to be sent away.
+      let swipe = null;
+      deck.addEventListener("pointerdown", (e) => {
+        const card = cards[shown];
+        if (!card || deck.classList.contains("done")) return;
+        swipe = { x: e.clientX, card, w: card.offsetWidth };
+        try { deck.setPointerCapture(e.pointerId); } catch { /* it ended already */ }
+        card.classList.remove("nudge");
+        card.classList.add("dragging");
+      });
+      // The card follows the finger once a frame, however often the screen reports it.
+      let frame = 0;
+      deck.addEventListener("pointermove", (e) => {
+        if (swipe) {
+          swipe.dx = e.clientX - swipe.x;
+          if (!frame) frame = requestAnimationFrame(() => {
+            frame = 0;
+            if (!swipe) return;
+            const dx = swipe.dx;
+            swipe.card.style.transform = `translate3d(${dx}px, ${Math.abs(dx) * 0.06}px, 0) rotate(${dx / 16}deg)`;
+          });
+          return;
+        }
+        // A mouse over the card on top: it leans toward the pointer, and its foil catches the light.
+        const card = cards[shown];
+        if (!card || e.pointerType !== "mouse") return;
+        const box = card.getBoundingClientRect();
+        const x = (e.clientX - box.left) / box.width - 0.5;
+        const y = (e.clientY - box.top) / box.height - 0.5;
+        card.style.setProperty("--rx", `${(-y * 14).toFixed(1)}deg`);
+        card.style.setProperty("--ry", `${(x * 14).toFixed(1)}deg`);
+        card.style.setProperty("--mx", `${Math.round((x + 0.5) * 100)}%`);
+      });
+      const endSwipe = (e, cancelled) => {
+        if (!swipe) return;
+        const { card, w } = swipe;
+        const dx = e.clientX - swipe.x;
+        swipe = null;
+        cancelAnimationFrame(frame);
+        frame = 0;
+        if (!cancelled && Math.abs(dx) > w * 0.28) return turn(Math.sign(dx));
+        card.classList.remove("dragging");
+        card.style.transform = "";
+      };
+      deck.addEventListener("pointerup", (e) => endSwipe(e, false));
+      deck.addEventListener("pointercancel", (e) => endSwipe(e, true));
+      deck.addEventListener("pointerleave", () => {
+        const card = cards[shown];
+        if (card) for (const v of ["--rx", "--ry", "--mx"]) card.style.removeProperty(v);
+      });
+      deck.addEventListener("click", (e) => { if (e.detail === 0) turn(1); }); // the keyboard
+      // A mouse dragging from the photo moves the card, not a copy of the photo.
+      deck.addEventListener("dragstart", (e) => e.preventDefault());
+
+      return [
+        rise(el("div", { class: "kicker" }, `Your ${story.year} collection`), 0.1),
+        rise(title, 0.25),
+        pop(el("div", { class: "pack-area" }, deck, pack), 0.45),
+        rise(hint, 0.8),
+        actions,
       ];
     },
   };
@@ -236,17 +467,8 @@ function buildSlides(story) {
     });
   }
 
-  // Guess your top artist
-  if (artists.length >= 3) {
-    const names = artists.slice(0, 3).map((a) => a.name.toLowerCase());
-    slides.push(guessSlide({
-      question: "Who was your top artist?",
-      choices: artists.slice(0, 3),
-      answer: artists[0],
-      label: (a) => a.name,
-      avoid: (t) => names.includes(t.artist.toLowerCase()),
-    }));
-  }
+  // Your top artists as a pack of cards
+  if (artists.length >= 3) slides.push(packSlide(story, artists.slice(0, 5), artistTrack));
 
   // 5. Top artist
   if (artists.length) {
@@ -591,7 +813,7 @@ function buildSlides(story) {
     theme: "summary",
     duration: Infinity,
     // The picture to share is made as the slide shows, so Share opens the menu at once.
-    onShow: () => { summaryFile(story).catch(() => {}); },
+    onShow: () => { pictureFile(story).catch(() => {}); },
     track: songTrack(songs[0]),
     render: () => [
       el("div", { class: "slide-inner summary", style: "display:flex;flex-direction:column;gap:12px" },
@@ -753,17 +975,7 @@ async function summaryImage(story, withCover) {
   } else {
     c.fillStyle = "#15151f";
     c.fillRect(0, 0, W, H);
-    for (let n = 0; n < 40; n++) {
-      const x = Math.random() * W, y = Math.random() * H, r = 6 + Math.random() * 12;
-      c.globalAlpha = 0.25 + Math.random() * 0.45;
-      c.fillStyle = n % 3 === 0 ? "#ffd23f" : "#ffffff";
-      c.beginPath(); // a four-point sparkle
-      c.moveTo(x, y - r); c.lineTo(x + r * 0.22, y - r * 0.22); c.lineTo(x + r, y); c.lineTo(x + r * 0.22, y + r * 0.22);
-      c.lineTo(x, y + r); c.lineTo(x - r * 0.22, y + r * 0.22); c.lineTo(x - r, y); c.lineTo(x - r * 0.22, y - r * 0.22);
-      c.closePath();
-      c.fill();
-    }
-    c.globalAlpha = 1;
+    sparkles(c, W, H, 40);
   }
   c.textBaseline = "alphabetic";
 
@@ -845,6 +1057,178 @@ async function summaryImage(story, withCover) {
   });
 }
 
+/** Glitter for a picture: four-point sparkles, white and gold. */
+function sparkles(c, W, H, count) {
+  for (let n = 0; n < count; n++) {
+    const x = Math.random() * W, y = Math.random() * H, r = 6 + Math.random() * 12;
+    c.globalAlpha = 0.25 + Math.random() * 0.45;
+    c.fillStyle = n % 3 === 0 ? "#ffd23f" : "#ffffff";
+    c.beginPath();
+    c.moveTo(x, y - r); c.lineTo(x + r * 0.22, y - r * 0.22); c.lineTo(x + r, y); c.lineTo(x + r * 0.22, y + r * 0.22);
+    c.lineTo(x, y + r); c.lineTo(x - r * 0.22, y + r * 0.22); c.lineTo(x - r, y); c.lineTo(x - r * 0.22, y - r * 0.22);
+    c.closePath();
+    c.fill();
+  }
+  c.globalAlpha = 1;
+}
+
+/** Draws your top artists' cards as a 1080 × 1920 picture: your #1 as a big card, the others
+ * below it. With `withArt`, the artists' photos (through this server: see loadImage). */
+async function cardsImage(story, withArt) {
+  const W = 1080, H = 1920, P = 90;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext("2d");
+  const DISPLAY = '"Archivo Black", "Arial Black", "Helvetica Neue", Arial, sans-serif';
+  const TEXT = 'Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
+  const artists = (story.topArtists || []).slice(0, 5);
+  const photos = await Promise.all(artists.map((a) => (withArt && a.picture ? loadImage(a.picture) : null)));
+
+  const [bg, ink] = THEMES.pack;
+  c.fillStyle = bg;
+  c.fillRect(0, 0, W, H);
+  sparkles(c, W, H, 50);
+  c.textBaseline = "alphabetic";
+
+  const fit = (text, max) => {
+    text = String(text);
+    if (c.measureText(text).width <= max) return text;
+    while (text.length > 1 && c.measureText(text + "…").width > max) text = text.slice(0, -1);
+    return text.trimEnd() + "…";
+  };
+  const write = (text, x, y, font, color, max, align = "left") => {
+    c.font = font;
+    c.fillStyle = color;
+    c.textAlign = align;
+    c.fillText(fit(text, max), x, y);
+    c.textAlign = "left";
+  };
+  const spaced = (on) => { if ("letterSpacing" in c) c.letterSpacing = on ? "4px" : "0px"; };
+  const box = (x, y, w, h, r) => {
+    c.beginPath();
+    c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h);
+  };
+  const gradient = (x, y, w, h, stops) => {
+    const g = c.createLinearGradient(x, y, x + w, y + h);
+    stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s));
+    return g;
+  };
+  /** The frame's foil, the card's background, and the shine of a Legendary. */
+  const frame = (x, y, w, h, rank, r, edge) => {
+    const t = tierOf(rank);
+    c.save();
+    c.shadowColor = rank === 0 ? "rgba(255,210,63,.55)" : "rgba(0,0,0,.5)";
+    c.shadowBlur = rank === 0 ? 70 : 40;
+    c.shadowOffsetY = rank === 0 ? 0 : 16;
+    box(x, y, w, h, r);
+    c.fillStyle = gradient(x, y, w, h, t.frame);
+    c.fill();
+    c.restore();
+    box(x + edge, y + edge, w - 2 * edge, h - 2 * edge, r - edge / 2);
+    c.fillStyle = gradient(x, y, w * 0.4, h, t.bg);
+    c.fill();
+    if (rank === 0) {
+      c.save();
+      c.clip();
+      c.globalAlpha = 0.12;
+      c.fillStyle = gradient(x, y, w, h * 0.3, ["#ff3d7f", "#ffd23f", "#2bd99f", "#00e5ff", "#9b5de5"]);
+      c.fillRect(x, y, w, h);
+      c.restore();
+    }
+  };
+  /** The artist's photo; without one, their initial. */
+  const photo = (img, x, y, w, h, r, rank, name) => {
+    c.save();
+    box(x, y, w, h, r);
+    c.fillStyle = "rgba(255,255,255,.08)";
+    c.fill();
+    if (img) {
+      c.clip();
+      const s = Math.max(w / img.width, h / img.height);
+      c.drawImage(img, x + (w - img.width * s) / 2, y + (h - img.height * s) / 2, img.width * s, img.height * s);
+    } else {
+      c.font = `900 ${Math.round(h * 0.45)}px ${DISPLAY}`;
+      c.fillStyle = tierOf(rank).accent;
+      c.globalAlpha = 0.8;
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillText([...String(name).trim()][0] || "♪", x + w / 2, y + h / 2);
+    }
+    c.restore();
+    c.lineWidth = 4;
+    c.strokeStyle = tierOf(rank).accent;
+    box(x, y, w, h, r);
+    c.stroke();
+  };
+  const badge = (text, right, y, size, rank) => {
+    c.font = `800 ${size}px ${TEXT}`;
+    spaced(true);
+    const w = c.measureText(text).width + size * 1.4, h = size * 1.7;
+    box(right - w, y - h * 0.72, w, h, h / 2);
+    c.fillStyle = gradient(right - w, y, w, 0, tierOf(rank).frame);
+    c.fill();
+    c.fillStyle = "#111";
+    c.textAlign = "center";
+    c.fillText(text, right - w / 2, y);
+    c.textAlign = "left";
+    spaced(false);
+  };
+
+  spaced(true);
+  write(`My ${story.year} top artists · Octo Rewind`.toUpperCase(), P, 150, `800 30px ${TEXT}`, "rgba(251,250,247,.75)", W - 2 * P);
+  spaced(false);
+
+  // Your #1: a big card.
+  if (artists[0]) {
+    const a = artists[0];
+    const w = 640, h = 896, x = (W - w) / 2, y = 200, pad = 34;
+    frame(x, y, w, h, 0, 34, 14);
+    write("#1", x + pad, y + 92, `900 66px ${DISPLAY}`, ink, 200);
+    badge(tierOf(0).name.toUpperCase(), x + w - pad, y + 80, 24, 0);
+    photo(photos[0], x + pad, y + 120, w - 2 * pad, 470, 18, 0, a.name);
+    write(a.name, x + pad, y + 660, `900 52px ${DISPLAY}`, ink, w - 2 * pad);
+    const stats = [["Plays", fmt(a.plays)], ["Minutes", fmt(a.minutes)], [`Of ${story.year}`, shareOfYear(story, a)]];
+    const cw = (w - 2 * pad - 2 * 14) / 3;
+    stats.forEach(([k, v], i) => {
+      const sx = x + pad + i * (cw + 14), sy = y + 690;
+      box(sx, sy, cw, 110, 14);
+      c.fillStyle = "rgba(255,255,255,.09)";
+      c.fill();
+      spaced(true);
+      write(k.toUpperCase(), sx + 18, sy + 40, `800 22px ${TEXT}`, tierOf(0).accent, cw - 30);
+      spaced(false);
+      write(v, sx + 18, sy + 90, `900 40px ${TEXT}`, ink, cw - 30);
+    });
+    const song = a.songs && a.songs[0];
+    if (song) write(`♪ ${song.title}`, x + pad, y + 852, `700 30px ${TEXT}`, "rgba(251,250,247,.75)", w - 2 * pad);
+  }
+
+  // #2 to #5: smaller cards, two by two.
+  const gap = 28, mw = (W - 2 * P - gap) / 2, mh = 250;
+  artists.slice(1).forEach((a, n) => {
+    const rank = n + 1;
+    const x = P + (n % 2) * (mw + gap), y = 1150 + Math.floor(n / 2) * (mh + gap), pad = 20;
+    frame(x, y, mw, mh, rank, 22, 9);
+    const ps = mh - 2 * pad;
+    photo(photos[rank], x + pad, y + pad, ps, ps, 12, rank, a.name);
+    const tx = x + pad + ps + 20, tw = mw - (tx - x) - pad;
+    write(`#${rank + 1}`, tx, y + 70, `900 44px ${DISPLAY}`, ink, tw);
+    spaced(true);
+    write(tierOf(rank).name.toUpperCase(), tx, y + 108, `800 20px ${TEXT}`, tierOf(rank).accent, tw);
+    spaced(false);
+    write(a.name, tx, y + 160, `900 32px ${DISPLAY}`, ink, tw);
+    write(`${plural(a.plays, "play", "plays")}`, tx, y + 200, `700 24px ${TEXT}`, "rgba(251,250,247,.75)", tw);
+  });
+
+  write("OCTO REWIND", P, H - 90, `900 34px ${DISPLAY}`, "rgba(251,250,247,.55)", W - 2 * P);
+
+  return new Promise((resolve, reject) => {
+    try { canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no image"))), "image/png"); }
+    catch (error) { reject(error); } // a photo drawn without leave: drawn again without them
+  });
+}
+
 /** A Deezer cover, through this server, so it can be drawn into the picture. (Loaded from Deezer
  * with leave to draw it, the browser would tell Deezer this page's address.) */
 function loadImage(src) {
@@ -863,27 +1247,35 @@ function sharesPictures() {
   try { return navigator.canShare({ files: [new File([""], "rewind.png", { type: "image/png" })] }); } catch { return false; }
 }
 
-// The summary picture, made once per story as the summary slide shows, so a tap on Share opens
-// the share menu at once: an iPhone opens it only straight after the tap, not after a wait.
+// The pictures to share (the summary, the cards), each made once per story as its slide shows,
+// so a tap on Share opens the share menu at once: an iPhone opens it only straight after the
+// tap, not after a wait.
+const PICTURES = {
+  summary: { make: (story, withArt) => summaryImage(story, withArt), name: (story) => `octo-rewind-${story.year}.png`, title: (story) => `My ${story.year} in music` },
+  cards: { make: (story, withArt) => cardsImage(story, withArt), name: (story) => `octo-rewind-${story.year}-artists.png`, title: (story) => `My top artists of ${story.year}` },
+};
 const pictures = new WeakMap();
-function summaryFile(story) {
-  if (!pictures.has(story)) {
-    const made = summaryImage(story, true)
-      .catch(() => summaryImage(story, false))
-      .then((blob) => { made.file = new File([blob], `octo-rewind-${story.year}.png`, { type: "image/png" }); return made.file; });
-    made.catch(() => pictures.delete(story)); // tried again on the next tap
-    pictures.set(story, made);
+function pictureFile(story, kind = "summary") {
+  if (!pictures.has(story)) pictures.set(story, new Map());
+  const made = pictures.get(story);
+  if (!made.has(kind)) {
+    const { make, name } = PICTURES[kind];
+    const file = make(story, true)
+      .catch(() => make(story, false))
+      .then((blob) => { file.file = new File([blob], name(story), { type: "image/png" }); return file.file; });
+    file.catch(() => made.delete(kind)); // tried again on the next tap
+    made.set(kind, file);
   }
-  return pictures.get(story);
+  return made.get(kind);
 }
 
-/** Hands the summary picture over: the phone's share menu (so it can go straight to a story,
- * a chat or the photos), or on a computer, a download. */
-async function saveImage(story, button) {
+/** Hands a picture over: the phone's share menu (so it can go straight to a story, a chat or the
+ * photos), or on a computer, a download. */
+async function saveImage(story, button, kind = "summary") {
   const before = button.dataset.label || button.textContent;
   button.textContent = before;
   const share = sharesPictures();
-  const made = summaryFile(story);
+  const made = pictureFile(story, kind);
   const waited = !made.file;
   button.disabled = true;
   if (waited) button.textContent = "Making it…";
@@ -891,7 +1283,7 @@ async function saveImage(story, button) {
     const file = await made;
     if (share) {
       try {
-        await navigator.share({ files: [file], title: `My ${story.year} in music` });
+        await navigator.share({ files: [file], title: PICTURES[kind].title(story) });
       } catch (error) {
         // Too long after the tap for the phone to open its menu: the picture is ready now.
         if (error && error.name === "NotAllowedError") button.textContent = "Tap again to share";

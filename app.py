@@ -991,9 +991,10 @@ _COVER_OPENER = urllib.request.build_opener(_NoRedirects)
 
 
 def fetch_cover(address: str) -> bytes | None:
-    """A Deezer cover for the summary picture, fetched by the server. The browser can't draw a
-    cover it loaded from Deezer into a picture unless it asks Deezer's leave, and that request
-    would tell Deezer this server's address; fetched here, it comes from the server instead."""
+    """A Deezer cover or artist photo for the summary and card pictures, fetched by the server.
+    The browser can't draw an image it loaded from Deezer into a picture unless it asks Deezer's
+    leave, and that request would tell Deezer this server's address; fetched here, it comes from
+    the server instead."""
     if not COVER_URL.fullmatch(address) or not USE_DEEZER:
         return None
     request = urllib.request.Request(address, headers={"User-Agent": USER_AGENT})

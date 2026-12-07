@@ -44,7 +44,7 @@ The slides, in order. A slide whose data is missing is skipped.
 | **Listening age** | The age your year "sounds like", from the release years of the songs you played most |
 | **Rank** | Where you rank by minutes among the people on your server, with no names |
 | **Genres** | Your top 5 genres and their share |
-| **Guess your top artist** | Pick your #1 from your top 3 before it's revealed |
+| **Card pack** | Rip open a pack of your top 5 artists as cards, then swipe through them from #5 to #1. Each card has the artist's photo, plays, minutes, share of your year and top song. Share or save them as a picture |
 | **Top artist** | Your #1 artist with their photo, playing one of their most played songs |
 | **Top artists** | Your top 5 artists |
 | **Guess your song of the year** | Pick your #1 song from your top 3 before it's revealed |
@@ -70,11 +70,13 @@ The slides, in order. A slide whose data is missing is skipped.
 - **Swiping:** swipe up for the next slide and down to go back. On a computer, use the mouse wheel or the arrow keys.
 - **Playback:** slides move on by themselves, and a bar along the bottom of the screen fills as the slide on screen runs. Tap or press Space to pause; press M to mute.
 - **Guess slides** wait for your answer (or a swipe), show whether you were right, then move on. Their music is never by, or one of, the choices.
+- **The card pack:** swipe across the top of the pack to rip it open, then swipe each card left or right for the next one. It waits for you (or a swipe up), then moves on 12 seconds after your #1 is out.
 
 **Music**
 - Each slide plays the song it shows: the song of the year on its slides, and a shown artist's own most played song on theirs.
 - The new slides do the same: the album slide plays the album's most played song, and the hearts, on repeat and late-night slides play the song they show.
 - Every other slide plays the next of your top songs, so the music changes on every slide. On a guess slide, that song is never one of the choices or by one of them.
+- On the card pack, the music is by none of your top artists until a card turns. Each card then plays its artist's own song.
 - The song playing is shown at the bottom of the screen.
 - Behind each slide is the playing song's cover, blurred, fading into a solid grayish-black at the bottom. The top artists and top songs lists keep a plain solid colour so they're easy to read, and a slide whose song has no cover keeps its own colours. Slides with a solid colour have glitter twinkling in the background.
 
@@ -221,15 +223,19 @@ most between midnight and 4 a.m., shown when it's at least 3 times.
 **Hearts.** Your first heart of the year is the earliest play of the year that was hearted.
 The favourite is the hearted song you played most.
 
-**Guess first.** Your top 3 artists, then your top 3 songs, are shown in random order before
-the answer. Nothing is sent anywhere when you answer, and nothing is kept.
+**Card pack.** Your top 5 artists as cards, from #5 to #1, rarest at the top (#1 Legendary, #2
+Epic, #3 Rare, the rest Common). "Of the year" is the share of your minutes that went to that
+artist. The cards can be shared as a picture too (see below).
 
-**Share and Save image.** The summary picture is drawn in your browser as the summary slide
-shows, so it's ready before you tap. That matters on an iPhone, which opens the share menu
+**Guess first.** Your top 3 songs are shown in random order before the answer. Nothing is sent anywhere when you answer, and nothing is kept.
+
+**Share and Save image.** The summary slide and the card pack each have one. Their picture is
+drawn in your browser as the slide shows, so it's ready before you tap. That matters on an iPhone, which opens the share menu
 only right after a tap. If it isn't ready in time, the button says "Tap again to share". The
-song of the year's cover is fetched for the picture through Rewind's server (see
-[What leaves your server](#privacy-and-security)). When it can't be fetched, the picture shows
-the song's title instead. Phones whose browser can't share files get **Save image** instead.
+song of the year's cover (on the summary) and your top artists' photos (on the cards) are
+fetched for the picture through Rewind's server (see
+[What leaves your server](#privacy-and-security)). When they can't be fetched, the summary
+shows the song's title instead, and the cards show each artist's initial. Phones whose browser can't share files get **Save image** instead.
 
 **Listening place.** Your top genre picks one of 13 places (for example "A warehouse rave in
 Berlin" for electronic music, or "A taverna in Plaka, Athens" for laïkó). The hour you
@@ -256,9 +262,9 @@ listen most picks the time of day.
   up, with their covers and release years. That is listening data, so it stays on your server.
 - **In the browser:** the session cookie, and only on the device that turned it on, the switch
   for the size readout (a `localStorage` entry).
-- **The summary picture** is made in the browser's memory when the summary slide shows, and
-  leaves the device only when you tap **Share** or **Save image**. Rewind doesn't keep it. It
-  shows your year but not your name, since it's made to be shared.
+- **The summary and card pictures** are made in the browser's memory when their slide shows,
+  and leave the device only when you tap **Share** or **Save image**. Rewind doesn't keep them.
+  They show your year but not your name, since they're made to be shared.
 
 **Who sees what**
 
@@ -279,7 +285,8 @@ listen most picks the time of day.
   played hearted, on repeat and late-night songs. These requests
   come from your server and carry no usernames.
 - **To Deezer's image server, from the server:** when someone reaches the summary slide, the
-  cover of their song of the year, fetched once more for the picture. Fetching it through
+  cover of their song of the year, and when they reach the card pack, their top 5 artists'
+  photos, fetched once more for the pictures. Fetching them through
   the server stops the browser from telling Deezer the page's address. Only signed-in people
   can ask for it, only Deezer image addresses are accepted, and redirects aren't followed.
 - **To Deezer, from each viewer's browser:** the covers and previews themselves, so Deezer
