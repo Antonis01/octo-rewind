@@ -600,6 +600,12 @@ class HttpServerTests(unittest.TestCase):
             self.sign_in(ok=False)
         self.assertEqual(self.sign_in(ok=True)[0].status, 429)
 
+    def test_the_page_shows_the_version(self):
+        for path in ("/", "/index.html"):
+            body = self.request("GET", path)[1].decode()
+            self.assertIn(f"Octo Rewind {app.__version__}", body, path)
+            self.assertNotIn("__VERSION__", body, path)
+
     def test_no_files_outside_static(self):
         for path in ("/../app.py", "/%2e%2e/app.py", "/static/../app.py", "/..%2fapp.py", "/Dockerfile"):
             self.assertEqual(self.request("GET", path)[0].status, 404, path)
@@ -626,6 +632,16 @@ class HttpServerTests(unittest.TestCase):
                 except Exception:  # noqa: BLE001
                     self.server.handle_error(None, ("203.0.113.9", 4444))
         self.assertEqual(out.getvalue(), "a request failed: ValueError\n")  # a visitor leaving: nothing
+
+
+class Version(unittest.TestCase):
+    def test_semantic_version(self):
+        self.assertRegex(app.__version__, r"^[0-9]+\.[0-9]+\.[0-9]+$")
+
+    def test_the_changelog_starts_with_this_version(self):
+        changelog = (Path(__file__).resolve().parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
+        newest = next(line for line in changelog.splitlines() if line.startswith("## "))
+        self.assertTrue(newest.startswith(f"## {app.__version__} ("), f"{newest!r} is not {app.__version__}")
 
 
 if __name__ == "__main__":

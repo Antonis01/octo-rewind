@@ -14,8 +14,28 @@
 // Where this program's source code is, linked on the summary slide (as the AGPL-3.0 asks).
 // If you change Octo Rewind and run it for others, point this to your own source.
 const SOURCE_URL = "https://github.com/Antonis01/octo-rewind";
+// The running version, as the server wrote it into the page (see CHANGELOG.md).
+const VERSION = (document.querySelector('meta[name="version"]') || {}).content || "";
+const VERSION_LABEL = /^[0-9]+\.[0-9]+\.[0-9]+$/.test(VERSION) ? ` · Octo Rewind ${VERSION}` : "";
 
 const $ = (id) => document.getElementById(id);
+
+// Reduce motion: the tick on the first slide. Until it's changed, it follows the device's own
+// setting; a change is remembered on this device (a localStorage entry).
+const DEVICE_CALM = window.matchMedia("(prefers-reduced-motion: reduce)");
+// How long a slide takes to fade out, and the next to fade in, with Reduce motion on.
+const FADE_MS = 160;
+function calm() {
+  let kept = null;
+  try { kept = localStorage.getItem("rewind-calm"); } catch { /* not kept */ }
+  return kept === null ? DEVICE_CALM.matches : kept === "1";
+}
+function setCalm(on) {
+  try { localStorage.setItem("rewind-calm", on ? "1" : "0"); } catch { /* not kept */ }
+  document.documentElement.classList.toggle("calm", on);
+}
+document.documentElement.classList.toggle("calm", calm());
+DEVICE_CALM.addEventListener("change", () => document.documentElement.classList.toggle("calm", calm()));
 
 /** Builds an element; strings become text nodes, so names are never read as HTML. */
 function el(tag, props, ...children) {
@@ -399,6 +419,9 @@ function buildSlides(story) {
       rise(el("p", { class: "muted" }, "Turn your sound on. Let's rewind."), 0.5),
       story.years && story.years.length > 1 ? rise(yearPicker(story), 0.6) : null,
       rise(el("button", { class: "start", onclick: () => player.start() }, "▶  Play my year"), 0.75),
+      rise(el("label", { class: "calm-toggle" },
+        el("input", { type: "checkbox", checked: calm(), onchange: (e) => setCalm(e.target.checked) }),
+        "Reduce motion"), 0.85),
     ],
   });
 
@@ -828,7 +851,7 @@ function buildSlides(story) {
           el("div", {}, el("div", { class: "kicker" }, "Top genre"), el("div", { class: "huge", style: "font-size:1.6rem" }, (story.topGenres[0] || {}).name || "—")),
         ), 0.7),
         rise(el("p", { style: "font-size:.85rem;opacity:.7" }, sharesPictures() ? "Share it as a picture. " : "Save it as an image to share it. ",
-          el("a", { href: SOURCE_URL, target: "_blank", rel: "noopener", style: "color:inherit" }, "Source code"), " · AGPL-3.0"), 0.9),
+          el("a", { href: SOURCE_URL, target: "_blank", rel: "noopener", style: "color:inherit" }, "Source code"), ` · AGPL-3.0${VERSION_LABEL}`), 0.9),
         rise(el("div", { class: "actions" },
           sharesPictures()
             ? el("button", { "data-label": "↗ Share", onclick: (e) => saveImage(story, e.currentTarget) }, "↗ Share")
@@ -1642,8 +1665,26 @@ const player = {
   /** Scrolls to slide i; it becomes the current one as it comes on screen. */
   go(i) {
     if (i < 0 || i >= this.slides.length) return;
+    if (calm()) return this.fadeTo(i);
     const feed = $("feed");
-    feed.scrollTo({ top: i * feed.clientHeight, behavior: Math.abs(i - this.index) > 1 ? "instant" : "smooth" });
+    const far = Math.abs(i - this.index) > 1;
+    feed.scrollTo({ top: i * feed.clientHeight, behavior: far ? "instant" : "smooth" });
+  },
+
+  /** Reduce motion: the slides don't scroll. The one on screen fades out and the next fades
+   * in, in its place, so nothing slides across the screen. */
+  fadeTo(i) {
+    this.fadeTarget = i;
+    if (this.fading) return; // already on its way: it lands on the newest slide asked for
+    this.fading = true;
+    const feed = $("feed");
+    feed.classList.add("faded");
+    setTimeout(() => {
+      feed.scrollTop = this.fadeTarget * feed.clientHeight;
+      this.followScroll();
+      feed.classList.remove("faded");
+      this.fading = false;
+    }, FADE_MS);
   },
 
   start() {
@@ -1761,6 +1802,7 @@ function goFullScreenOnPhones() {
 function countUp(root) {
   root.querySelectorAll("[data-count]").forEach((node) => {
     const target = Number(node.dataset.count) || 0;
+    if (calm()) { node.textContent = fmt(target); return; } // the number, without counting up
     node.textContent = "0";
     const start = performance.now() + 350;
     const ms = 1500;
@@ -1781,16 +1823,29 @@ PHONE_LAYOUT.addEventListener("change", useWideLayout);
 
 (function controls() {
   const stage = $("stage");
+  const feed = $("feed");
   let down = null;
-  const interactive = (e) => e.target.closest("button, select, a, input, .actions");
+  let swipe = null;
+  const interactive = (e) => e.target.closest("button, select, a, input, label, .actions");
 
   // A tap (not a swipe) pauses or plays; on the first slide it starts the year.
   stage.addEventListener("pointerdown", (e) => {
+    // Reduce motion: the slides don't scroll, so a swipe up or down is read here, anywhere on
+    // the slide (on the pack and the cards too: sideways moves are theirs, up and down ours).
+    swipe = calm() ? { x: e.clientX, y: e.clientY } : null;
     if (interactive(e)) return;
     down = { x: e.clientX, y: e.clientY, t: performance.now() };
   });
   stage.addEventListener("pointerup", (e) => {
     audio.unlock();
+    if (swipe) {
+      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+      swipe = null;
+      if (Math.abs(dy) > 50 && Math.abs(dy) > 1.5 * Math.abs(dx)) {
+        down = null;
+        return dy < 0 ? player.next() : player.prev();
+      }
+    }
     if (!down || interactive(e)) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     const quick = performance.now() - down.t < 400;
@@ -1800,7 +1855,29 @@ PHONE_LAYOUT.addEventListener("change", useWideLayout);
     if (slide && slide.intro) player.start();
     else player.setPaused(!player.paused);
   });
-  stage.addEventListener("pointercancel", () => { down = null; });
+  stage.addEventListener("pointercancel", () => { down = null; swipe = null; });
+
+  // Reduce motion: one slide for each turn of the wheel or swipe on a trackpad, however long
+  // it keeps going (a trackpad goes on sending for a moment after the fingers lift).
+  let wheel = { last: 0, sum: 0, used: false };
+  stage.addEventListener("wheel", (e) => {
+    if (!calm()) return; // the slides scroll as usual
+    e.preventDefault();
+    const now = performance.now();
+    if (now - wheel.last > 250) wheel = { last: now, sum: 0, used: false }; // a new turn
+    wheel.last = now;
+    if (wheel.used) return;
+    wheel.sum += e.deltaY;
+    if (Math.abs(wheel.sum) < 40) return;
+    wheel.used = true;
+    if (wheel.sum > 0) player.next(); else player.prev();
+  }, { passive: false });
+
+  // Without scroll snapping to keep it in place, the slide on screen is put back in place when
+  // the window changes size (a phone turned on its side).
+  window.addEventListener("resize", () => {
+    if (calm() && player.index >= 0) feed.scrollTop = player.index * feed.clientHeight;
+  });
   // A swipe is a tap to the browser's autoplay rule only at its end.
   stage.addEventListener("touchend", () => audio.unlock(), { passive: true });
   stage.addEventListener("contextmenu", (e) => e.preventDefault());

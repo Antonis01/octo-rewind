@@ -482,16 +482,26 @@ select.year {
 }
 select.year option { color: #111; }
 
-@media (prefers-reduced-motion: reduce) {
-  .active .rise, .active .pop, .active .chart i, .active .genre .fill { animation-duration: 0.01s !important; }
-  .feed { scroll-behavior: auto; }
-  .spin-art, .star { animation: none !important; }
-  .slide.near .glitter i, .backdrop-layer .glitter i { animation: none; opacity: 0.6; transform: none; }
-  .backdrop-layer { transition: none; }
-  .choice { transition: none; }
-  .pack, .pack-sheen, .tcard-shine, .pack-tear::after, .tcard.nudge, .pack-actions { animation: none !important; }
-  .pack-top, .pack-body, .deck, .tcard, .tcard-inner { transition-duration: 0.01s !important; transition-delay: 0s !important; }
+/* Reduce motion: the tick on the first slide (on by itself when the device asks for less
+   motion). Every animation and transition ends at once, in its final state, so everything is
+   still there, only without moving; the glitter stays, still. What follows a finger (ripping
+   the pack, swiping a card, the slides) still does: it moves only when you move it. */
+html.calm *, html.calm *::before, html.calm *::after {
+  animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
 }
+html.calm .glitter i, html.calm .star { animation: none !important; opacity: 0.6; transform: none; }
+html.calm .pack-tear::after { animation: none !important; opacity: 0; }
+/* The slides don't scroll either: a swipe, the wheel or the keys fade one slide out and the next
+   in, in its place (see player.fadeTo). The page leaves every touch to the app, so no swipe
+   moves anything by itself. */
+html.calm .feed { overflow-y: hidden; scroll-snap-type: none; transition: opacity 0.16s ease !important; }
+html.calm .feed.faded { opacity: 0; }
+html.calm .stage, html.calm .stage * { touch-action: none; }
+
+/* the tick */
+.calm-toggle { display: flex; align-items: center; gap: 10px; font-weight: 700; cursor: pointer; align-self: flex-start; }
+.calm-toggle input { width: 22px; height: 22px; margin: 0; accent-color: #ff5a36; cursor: pointer; }
 
 /* ---------------------------------------------------------------- phones and tablets
    Touch screens get the whole screen, edge to edge, like a short-video app; a computer keeps

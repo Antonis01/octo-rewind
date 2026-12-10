@@ -24,6 +24,10 @@ Standard library only. Settings come from the environment (see README.md).
 
 from __future__ import annotations
 
+# The running version, shown under the sign-in form and on the summary slide. Semantic
+# versioning; CHANGELOG.md says what changed in each.
+__version__ = "0.6.0"
+
 import hashlib
 import hmac
 import json
@@ -1132,7 +1136,10 @@ class Handler(BaseHTTPRequestHandler):
         path = (STATIC_DIR / name).resolve()
         if STATIC_DIR.resolve() not in path.parents or not path.is_file():
             return self._send(404, b"Not found", "text/plain")
-        self._send(200, path.read_bytes(), CONTENT_TYPES.get(path.suffix, "application/octet-stream"))
+        body = path.read_bytes()
+        if path.name == "index.html":
+            body = body.replace(b"__VERSION__", __version__.encode())
+        self._send(200, body, CONTENT_TYPES.get(path.suffix, "application/octet-stream"))
 
     def do_POST(self) -> None:  # noqa: N802
         url = urllib.parse.urlparse(self.path)

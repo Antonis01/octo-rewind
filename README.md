@@ -71,6 +71,7 @@ The slides, in order. A slide whose data is missing is skipped.
 **Controls**
 - **Swiping:** swipe up for the next slide and down to go back. On a computer, use the mouse wheel or the arrow keys.
 - **Playback:** slides move on by themselves, and a bar along the bottom of the screen fills as the slide on screen runs. Tap or press Space to pause; press M to mute.
+- **Reduce motion:** a tick under **Play my year** stops every animation: slides, numbers and cards appear without moving, and the glitter stays still. Nothing slides between slides either: a swipe, the wheel, the arrow keys and the slides moving on by themselves all fade one slide out and the next in, in its place. Dragging the pack and the cards still follows your finger. It starts out ticked when your phone or computer is set to reduce motion, and your choice is remembered on that device.
 - **Guess slides** wait for your answer (or a swipe), show whether you were right, then move on. Their music is never by, or one of, the choices.
 - **The card pack:** swipe across the top of the pack to rip it open, then swipe each card left or right for the next one. It waits for you (or a swipe up), then moves on 12 seconds after your #1 is out.
 
@@ -263,8 +264,9 @@ listen most picks the time of day.
   what kind of error it was: never a username, password, address or error text.
 - **A cache of Deezer lookups** in the `rewind-data` volume: which songs and artists were looked
   up, with their covers and release years. That is listening data, so it stays on your server.
-- **In the browser:** the session cookie, and only on the device that turned it on, the switch
-  for the size readout (a `localStorage` entry).
+- **In the browser:** the session cookie, and two `localStorage` entries, each only on the
+  device where it was set: the **Reduce motion** tick, once you change it, and the switch for
+  the size readout. Neither is sent to the server.
 - **The summary and card pictures** are made in the browser's memory when their slide shows,
   and leave the device only when you tap **Share** or **Save image**. Rewind doesn't keep them.
   They show your year but not your name, since they're made to be shared.
@@ -341,6 +343,8 @@ docker compose up -d --build
 ```
 
 Hard-refresh the page afterwards (Ctrl+Shift+R) so the browser loads the new files.
+[CHANGELOG.md](CHANGELOG.md) lists what changed in each version, and the running version is
+shown under the sign-in form and on the summary slide.
 
 ## Building and running without Docker
 
@@ -420,6 +424,7 @@ compose.yaml       the stack: port 5280, read-only listening folder, cache volum
 tests/             the unit tests (see Building and running without Docker)
 .github/workflows/ runs the tests on GitHub on every push
 docs/              the screenshots in this README
+CHANGELOG.md       what changed in each version
 LICENSE            the GNU AGPL-3.0
 ```
 
