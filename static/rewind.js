@@ -20,6 +20,12 @@ const VERSION_LABEL = /^[0-9]+\.[0-9]+\.[0-9]+$/.test(VERSION) ? ` · Octo Rewin
 
 const $ = (id) => document.getElementById(id);
 
+// iOS (iPhone, iPad, iPod): rewind.css gives Safari and the home-screen app a native iOS look.
+// The CSS keeps these changes inside the phone layout, so computers keep the framed player.
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+document.documentElement.classList.toggle("ios", IOS);
+
 // Reduce motion: the tick on the first slide. Until it's changed, it follows the device's own
 // setting; a change is remembered on this device (a localStorage entry).
 const DEVICE_CALM = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -417,7 +423,6 @@ function buildSlides(story) {
       rise(el("div", { class: "kicker" }, `Hi ${story.name}`), 0.1),
       rise(el("h2", {}, "Your ", el("span", { style: "color:#ff5a36" }, String(story.year)), el("br"), "in music"), 0.25),
       rise(el("p", { class: "muted" }, "Turn your sound on. Let's rewind."), 0.5),
-      story.years && story.years.length > 1 ? rise(yearPicker(story), 0.6) : null,
       rise(el("button", { class: "start", onclick: () => player.start() }, "▶  Play my year"), 0.75),
       rise(el("label", { class: "calm-toggle" },
         el("input", { type: "checkbox", checked: calm(), onchange: (e) => setCalm(e.target.checked) }),
@@ -857,7 +862,6 @@ function buildSlides(story) {
             ? el("button", { "data-label": "↗ Share", onclick: (e) => saveImage(story, e.currentTarget) }, "↗ Share")
             : el("button", { "data-label": "⤓ Save image", onclick: (e) => saveImage(story, e.currentTarget) }, "⤓ Save image"),
           el("button", { class: "ghost", onclick: () => player.go(1) }, "↺ Watch again"),
-          story.years && story.years.length > 1 ? yearPicker(story) : null,
           el("button", { class: "ghost", onclick: signOut }, "Sign out"),
         ), 1.0),
       ),
@@ -1341,15 +1345,9 @@ function emptySlides(story) {
       rise(el("div", { class: "kicker" }, `Hi ${story.name}`), 0.1),
       rise(el("h2", {}, `Nothing to rewind for ${story.year} yet`), 0.25),
       rise(el("p", {}, "Octo has no plays of yours on record for this year. Listen through Octo and come back later."), 0.5),
-      story.years && story.years.length ? rise(yearPicker(story), 0.7) : null,
       rise(el("div", { class: "actions" }, el("button", { class: "ghost", onclick: signOut }, "Sign out")), 0.8),
     ],
   }];
-}
-
-function yearPicker(story) {
-  return el("select", { class: "year", "aria-label": "Year", onchange: (e) => load(Number(e.target.value)) },
-    story.years.map((y) => el("option", { value: y, selected: y === story.year }, y)));
 }
 
 // ------------------------------------------------------------------ audio
@@ -1506,6 +1504,7 @@ const audio = {
   toggle() {
     this.muted = !this.muted;
     $("mute").classList.toggle("off", this.muted);
+    $("mute").setAttribute("aria-label", this.muted ? "Unmute" : "Mute");
     if (this.muted) {
       clearTimeout(this.pending);
       this.players.forEach((node) => this.fade(node, 0, 250, () => node.pause()));

@@ -26,7 +26,7 @@ from __future__ import annotations
 
 # The running version, shown under the sign-in form and on the summary slide. Semantic
 # versioning; CHANGELOG.md says what changed in each.
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 
 import hashlib
 import hmac

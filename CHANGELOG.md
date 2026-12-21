@@ -2,6 +2,12 @@
 
 Octo Rewind uses [semantic versioning](https://semver.org). The running version is shown under the sign-in form and on the summary slide.
 
+## 0.6.1 (2026-12-21)
+
+- **iOS polish** for Safari and the PWA: SF Pro and SF Pro Rounded type, 44 pt glass buttons, and the slides kept below the black status bar.
+- Reduce Transparency and Increase Contrast are respected, and the username field no longer capitalizes or corrects itself.
+- The desktop player is unchanged.
+
 ## 0.6.0 (2026-12-11)
 
 - **Reduce motion**, a tick under **Play my year**: no animations anywhere, so slides, numbers and cards appear without moving, and changing slides is a quick fade instead of a scroll. It starts out ticked when the phone or computer is set to reduce motion, and the choice is remembered on that device.

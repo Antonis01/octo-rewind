@@ -540,3 +540,261 @@ html.calm .stage, html.calm .stage * { touch-action: none; }
   .chart { height: 90px; }
   .hint { display: none; }
 }
+
+/* ---------------------------------------------------------------- iOS (Safari and home-screen app)
+   Scoped to html.ios (set in rewind.js) inside the phone layout above, so computers and the framed
+   desktop player stay exactly as they were. The functional layer follows iOS: system type, clear
+   status bar with scroll-edge scrims, glass controls with 44 pt targets, and grouped surfaces. */
+.ios-glyph { display: none; }
+
+@media (max-width: 699px), (hover: none) and (pointer: coarse) and (max-width: 1024px) {
+  html.ios {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", sans-serif;
+    --display: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    --ios-accent: #ff5a36;
+    --ios-surface: #1c1c1e;
+    --ios-secondary: rgba(235, 235, 245, 0.72);
+    --ios-glass: rgba(28, 28, 30, 0.58);
+    --ios-glass-edge: rgba(255, 255, 255, 0.22);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  html.ios body { font-family: var(--font); }
+
+  /* Slides start below the black status bar. Soft bottom scrims keep the progress, now-playing
+     line and controls legible over bright slides and above the home indicator. */
+  html.ios .feed { z-index: 0; }
+  html.ios .stage::after {
+    content: ""; position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; pointer-events: none;
+    height: calc(var(--safe-bottom) + 116px);
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.28) 45%, transparent 100%);
+  }
+
+  /* Toolbar controls: 44 pt glass circles with a press state. The text glyphs stay on computers;
+     on iOS they give way to weight-matched vector symbols. */
+  html.ios .top-buttons { top: calc(var(--safe-top) + 12px); right: calc(16px + var(--safe-right)); gap: 10px; }
+  html.ios .icon {
+    display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    background: var(--ios-glass); border: 1px solid var(--ios-glass-edge); color: #fff;
+    font-size: 0; text-decoration: none;
+    -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    transition: transform 0.14s ease, background 0.18s ease, opacity 0.18s ease;
+  }
+  html.ios .icon:active { transform: scale(0.92); background: rgba(44, 44, 46, 0.82); }
+  html.ios .icon:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  html.ios .icon.off { opacity: 0.88; text-decoration: none; }
+  html.ios .icon .glyph { display: none; }
+  html.ios .icon .ios-glyph { display: block; width: 21px; height: 21px; }
+  html.ios .icon .ios-sound-off { display: none; }
+  html.ios .icon.off .ios-sound-on { display: none; }
+  html.ios .icon.off .ios-sound-off { display: block; }
+
+  /* Progress, now playing, hint and pause badge sit above the home indicator on the bottom scrim. */
+  html.ios .progress {
+    left: calc(16px + var(--safe-left)); right: calc(16px + var(--safe-right));
+    bottom: calc(var(--safe-bottom) + 10px); height: 3px; border-radius: 99px;
+    background: rgba(255, 255, 255, 0.28); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  }
+  html.ios .progress b { background: #fff; border-radius: inherit; box-shadow: 0 0 8px rgba(255, 255, 255, 0.4); }
+  html.ios .np {
+    left: calc(16px + var(--safe-left)); right: calc(16px + var(--safe-right));
+    bottom: calc(var(--safe-bottom) + 26px); gap: 8px;
+    font-size: 0.8125rem; font-weight: 600; letter-spacing: -0.01em; text-shadow: none;
+  }
+  html.ios .np-disc {
+    width: 30px; height: 30px; border: 2px solid rgba(255, 255, 255, 0.35);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+  html.ios .np-text {
+    padding: 7px 12px; border-radius: 999px; line-height: 1.25;
+    background: var(--ios-glass); border: 1px solid rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+  }
+  html.ios .hint {
+    left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 72px);
+    width: max-content; max-width: calc(100% - 48px); padding: 7px 12px; border-radius: 999px;
+    background: rgba(0, 0, 0, 0.46); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    font-size: 0.8125rem; font-weight: 600; color: rgba(255, 255, 255, 0.9); white-space: nowrap;
+  }
+  html.ios .pause-badge {
+    display: block; width: 76px; height: 76px; margin: -38px 0 0 -38px; font-size: 0;
+    background: var(--ios-glass); border: 1px solid rgba(255, 255, 255, 0.18);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  }
+  html.ios .pause-badge::before, html.ios .pause-badge::after {
+    content: ""; position: absolute; top: 50%; width: 8px; height: 28px; margin-top: -14px;
+    border-radius: 3px; background: #fff;
+  }
+  html.ios .pause-badge::before { left: calc(50% - 10px); }
+  html.ios .pause-badge::after { right: calc(50% - 10px); }
+
+  /* Slides: SF Pro for reading, SF Pro Rounded for the big numbers and headlines. */
+  html.ios .slide {
+    padding: calc(74px + var(--safe-top)) calc(24px + var(--safe-right))
+             calc(94px + var(--safe-bottom)) calc(24px + var(--safe-left));
+    gap: 12px;
+  }
+  html.ios .slide h2 { font-size: clamp(2rem, 8.6vmin, 3rem); line-height: 1.04; letter-spacing: -0.025em; }
+  html.ios .slide h3 { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; opacity: 0.82; }
+  html.ios .slide p { font-size: 1.0625rem; line-height: 1.45; letter-spacing: -0.01em; }
+  html.ios .big { font-size: clamp(3.6rem, 21vmin, 6.8rem); line-height: 0.92; letter-spacing: -0.045em; }
+  html.ios .huge { font-size: clamp(2.5rem, 13.5vmin, 4.8rem); line-height: 0.98; letter-spacing: -0.03em; }
+  html.ios .kicker { font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.11em; opacity: 0.82; }
+  html.ios .art { width: min(60vmin, 296px); border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.12); }
+  html.ios .art.round { border-radius: 50%; }
+
+  html.ios .list { gap: 12px; }
+  html.ios .list li { grid-template-columns: 1.9rem 50px 1fr; gap: 12px; }
+  html.ios .list .n { font-size: 1.5rem; opacity: 0.9; }
+  html.ios .list img, html.ios .list .ph { width: 50px; height: 50px; border-radius: 10px; }
+  html.ios .list .round { border-radius: 50%; }
+  html.ios .list .t { font-weight: 700; letter-spacing: -0.01em; }
+  html.ios .list .s { font-size: 0.9375rem; opacity: 0.78; }
+
+  html.ios .chart i { border-radius: 3px 3px 1px 1px; }
+  html.ios .chart-labels { font-size: 0.75rem; opacity: 0.78; }
+  html.ios .genre .row { font-weight: 700; letter-spacing: -0.01em; }
+  html.ios .genre .track { height: 12px; background: rgba(0, 0, 0, 0.16); }
+  html.ios .stat {
+    border-radius: 20px; padding: 16px; background: rgba(0, 0, 0, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  html.ios .slide.art-bg .stat { background: rgba(255, 255, 255, 0.12); }
+  html.ios .stat b { font-size: 2.1rem; letter-spacing: -0.03em; }
+  html.ios .stat span { font-size: 0.9375rem; line-height: 1.35; opacity: 0.82; }
+
+  html.ios .choices { gap: 10px; margin-top: 8px; }
+  html.ios .choice {
+    min-height: 56px; padding: 14px 18px; border-width: 1px; border-radius: 18px;
+    background: rgba(255, 255, 255, 0.2); border-color: rgba(4, 22, 26, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    transition: transform 0.14s ease, background 0.2s ease, opacity 0.2s ease, color 0.2s ease;
+  }
+  html.ios .choice:not(:disabled):active { transform: scale(0.98); background: rgba(255, 255, 255, 0.28); }
+  html.ios .choice b { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; }
+  html.ios .choice span { font-size: 0.9375rem; opacity: 0.78; }
+  html.ios .choice.right { background: #04161a; color: #2bd99f; border-color: #2bd99f; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+  html.ios .choice.wrong { background: #ff3d7f; color: #fbfaf7; border-color: #ff3d7f; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); }
+  html.ios .choice.dim { background: transparent; border-color: color-mix(in srgb, currentColor 30%, transparent); box-shadow: none; }
+  html.ios .verdict { min-height: 1.4em; font-size: 1rem; font-weight: 600; }
+
+  html.ios .actions { gap: 10px; }
+  html.ios .actions button, html.ios .start {
+    min-height: 44px; padding: 10px 18px; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em;
+    transition: transform 0.14s ease, opacity 0.18s ease, filter 0.18s ease;
+  }
+  html.ios .actions button:active:not(:disabled), html.ios .start:active:not(:disabled) { transform: scale(0.96); filter: brightness(0.92); }
+  html.ios .actions button.ghost { border-width: 1.5px; }
+  html.ios .start {
+    min-height: 52px; padding: 14px 26px; font-size: 1.0625rem; font-weight: 700;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+  html.ios .calm-toggle { min-height: 44px; gap: 10px; font-size: 0.9375rem; font-weight: 500; opacity: 0.82; }
+  html.ios .calm-toggle input { width: 24px; height: 24px; }
+
+  html.ios .twin-art { width: 56px; height: 56px; border-radius: 12px; }
+  html.ios .pack-hint { font-size: 1.0625rem; font-weight: 600; }
+  html.ios .summary .hero { border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.12); }
+  html.ios .summary ol { font-size: 0.9375rem; font-weight: 600; }
+
+  /* Loading: the same quiet dark surface and spinner weight as an iOS launch. */
+  html.ios #loading {
+    align-content: center; gap: 18px;
+    padding: calc(24px + var(--safe-top)) 24px calc(24px + var(--safe-bottom));
+    background:
+      radial-gradient(120% 55% at 85% -5%, rgba(255, 90, 54, 0.2), transparent 60%),
+      radial-gradient(110% 55% at 0% 105%, rgba(123, 47, 247, 0.24), transparent 62%),
+      #000;
+  }
+  html.ios #loading .muted {
+    max-width: 290px; text-align: center; font-size: 1.0625rem; line-height: 1.45;
+    letter-spacing: -0.01em; color: var(--ios-secondary);
+  }
+  html.ios .spinner { width: 36px; height: 36px; border-width: 3px; border-color: rgba(255, 255, 255, 0.16); border-top-color: var(--ios-accent); }
+
+  /* Sign-in: a grouped dark surface over a soft brand glow, with iOS-sized fields and button. */
+  html.ios #login {
+    align-content: center; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right))
+             calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+    background:
+      radial-gradient(120% 55% at 85% -5%, rgba(255, 90, 54, 0.26), transparent 60%),
+      radial-gradient(110% 55% at 0% 105%, rgba(123, 47, 247, 0.3), transparent 62%),
+      #000;
+  }
+  html.ios #login .card {
+    width: min(400px, 100%); gap: 16px; padding: 26px 22px 22px; border-radius: 28px;
+    background: rgba(28, 28, 30, 0.82); border: 1px solid rgba(255, 255, 255, 0.1);
+    -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  html.ios .brand { font-size: clamp(2rem, 9.5vw, 2.375rem); line-height: 1.05; letter-spacing: -0.03em; }
+  html.ios #login .muted { font-size: 1.0625rem; line-height: 1.4; letter-spacing: -0.01em; color: var(--ios-secondary); }
+  html.ios .card label { gap: 7px; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.01em; color: var(--ios-secondary); }
+  html.ios .card input {
+    width: 100%; height: 50px; padding: 0 14px; border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(118, 118, 128, 0.24);
+    color: var(--ink); font-size: 17px; letter-spacing: -0.01em;
+    -webkit-appearance: none; appearance: none;
+    transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  }
+  html.ios .card input:focus {
+    outline: none; border-color: var(--ios-accent); background: rgba(118, 118, 128, 0.32);
+    box-shadow: 0 0 0 3px rgba(255, 90, 54, 0.28);
+  }
+  html.ios .card button {
+    min-height: 50px; margin-top: 4px; padding: 0 20px; border-radius: 999px;
+    background: var(--ios-accent); color: #1a0a05; font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em;
+    box-shadow: 0 8px 24px rgba(255, 90, 54, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    transition: transform 0.14s ease, filter 0.18s ease, opacity 0.18s ease;
+  }
+  html.ios .card button:active:not(:disabled) { transform: scale(0.97); filter: brightness(0.92); }
+  html.ios .card button:disabled { opacity: 0.55; }
+  html.ios .error { font-size: 0.9375rem; line-height: 1.35; color: #ff8b7a; }
+  html.ios .source { margin-top: 2px; font-size: 0.8125rem; line-height: 1.4; color: rgba(235, 235, 245, 0.56); }
+  html.ios .source a { color: rgba(235, 235, 245, 0.82); text-underline-offset: 2px; }
+
+  /* iOS accessibility settings: opaque fallbacks for Reduce Transparency, stronger edges for
+     Increase Contrast. Reduce Motion is already handled by html.calm above. */
+  @media (prefers-reduced-transparency: reduce) {
+    html.ios .icon, html.ios .np-text, html.ios .pause-badge { background: rgba(28, 28, 30, 0.92); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    html.ios .hint { background: rgba(0, 0, 0, 0.78); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    html.ios #login .card { background: var(--ios-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+  @media (prefers-contrast: more) {
+    html.ios .icon { background: rgba(0, 0, 0, 0.8); border-color: rgba(255, 255, 255, 0.65); }
+    html.ios .np-text { background: rgba(0, 0, 0, 0.72); border-color: rgba(255, 255, 255, 0.45); }
+    html.ios #login .card { border-color: rgba(255, 255, 255, 0.3); }
+    html.ios .card input { border-color: rgba(255, 255, 255, 0.32); background: rgba(44, 44, 46, 0.9); }
+    html.ios #login .muted, html.ios .source { color: rgba(255, 255, 255, 0.86); }
+    html.ios .slide h3, html.ios .kicker { opacity: 0.95; }
+  }
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    html.ios .icon, html.ios .np-text, html.ios .pause-badge, html.ios .hint { background: rgba(28, 28, 30, 0.9); }
+    html.ios #login .card { background: rgba(28, 28, 30, 0.96); }
+  }
+}
+
+/* iOS on its side: keep the compact landscape layout, with the safe areas on every edge. */
+@media (hover: none) and (pointer: coarse) and (max-height: 500px) {
+  html.ios .top-buttons { top: calc(var(--safe-top) + 6px); right: calc(14px + var(--safe-right)); }
+  html.ios .stage::after { height: calc(var(--safe-bottom) + 88px); }
+  html.ios .slide {
+    padding: calc(56px + var(--safe-top)) calc(20px + var(--safe-right))
+             calc(64px + var(--safe-bottom)) calc(20px + var(--safe-left));
+    gap: 8px;
+  }
+  html.ios .big { font-size: clamp(2.6rem, 16vh, 4.5rem); }
+  html.ios .huge { font-size: clamp(1.8rem, 11vh, 3rem); }
+  html.ios .art { width: min(40vh, 200px); }
+  html.ios .np { bottom: calc(var(--safe-bottom) + 18px); }
+  html.ios .progress { bottom: calc(var(--safe-bottom) + 7px); }
+  html.ios .hint { display: none; }
+}
